@@ -378,7 +378,7 @@ def _fig_size(shape, tile_size, pad):
 
 
 def _fig_name(xg, label_obs):
-    return getattr(xg, "name", "") + "/" + join_obs_names(*label_obs)
+    return (getattr(xg, "name", None) or "") + "/" + join_obs_names(*label_obs)
 
 
 def report_2d(
