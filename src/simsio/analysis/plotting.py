@@ -18,6 +18,7 @@ from simsio.analysis.grids import LinearGrid, UniformGrid, bin_edges
 from simsio.analysis.organize import nest_grids, transpose_grid
 from simsio.analysis.quantities import Function, Measure
 from simsio.analysis.utils import is_numeric, sanitize_path
+from simsio.simulations import Simulation
 
 __all__ = [
     "add_cbar",
@@ -132,6 +133,11 @@ def split_uncertainties(a):
     return part("nominal_value", lambda v: v), part("std_dev", lambda v: 0.0)
 
 
+def _has_sims(us):
+    """Whether the (masked, possibly broadcast) array `us` holds any simulation."""
+    return any(isinstance(s, Simulation) for s in np.ma.asanyarray(us).compressed())
+
+
 def axes_1d(ug, it, cbar_obs=None, plotting_func=None, plot_kwds=None, ax=None):
     plotting_func = plotting_func or plot_1d_data
     if cbar_obs:
@@ -144,13 +150,11 @@ def axes_1d(ug, it, cbar_obs=None, plotting_func=None, plot_kwds=None, ax=None):
             continue
         _ug = ug[it.multi_index]
         _plot_kwds = plot_kwds.copy()
-        if cbar_obs:
+        # the cbar_obs only colors: what is drawn must not depend on it
+        if cbar_obs and _has_sims(_ug):  # no sims: no color to pick, no warning
             try:
                 z = np.ma.asanyarray(cbar_obs(_ug))
-                z = np.unique(z[~z.mask])
-                if not z.size:  # no sims here: nothing to draw, nothing to warn about
-                    continue
-                z = z.item()
+                z = np.unique(z[~z.mask]).item()
             except ValueError:
                 logger.warning("No unique z-value from cbar_obs")
             else:
@@ -221,8 +225,8 @@ def report_1d(
         axes_func(ug[ij], plot_iter, obs, plotting_func, plot_kwds, ax)
         if ug.shape[2] > 1:
             ax.legend()  # TODO cycler
-        if not ax.lines:
-            ax.axis("off")
+        # axes stay on even without data, keeping the edge labels and ticks
+        if not _has_sims(ug[ij]):
             if grid_kwds["cbar_mode"] == "each":
                 ax.cax.set_visible(False)  # no data, no colorbar
         elif obs:
