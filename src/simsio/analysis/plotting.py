@@ -1,6 +1,5 @@
 import logging
 from copy import copy, deepcopy
-from itertools import filterfalse
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
@@ -117,7 +116,10 @@ def axes_1d(ug, it, cbar_obs=None, plotting_func=None, plot_kwds=None, ax=None):
         if cbar_obs:
             try:
                 z = np.ma.asanyarray(cbar_obs(_ug))
-                z = np.unique(z[~z.mask]).item()
+                z = np.unique(z[~z.mask])
+                if not z.size:  # no sims here: nothing to draw, nothing to warn about
+                    continue
+                z = z.item()
             except ValueError:
                 logger.warning("No unique z-value from cbar_obs")
             else:
@@ -629,7 +631,11 @@ def grid_titles(axs, pos, ug=None, title=None, obs=None, has_cbar=None, past_cba
             title_func = Measure.strings
         else:  # assume function, buffer axis uids
             title_func = Function.strings
-        ug = [next(filterfalse(np.ma.is_masked, us_ax), "") for us_ax in ug]
+        # a missing sim is masked or None
+        ug = [
+            next((u for u in us_ax if u is not None and u is not np.ma.masked), "")
+            for us_ax in ug
+        ]
         ug_titles = [title_func(title, u, junc="\n") if u else "" for u in ug]
     if not has_cbar and obs_titles:
         if ug_titles:

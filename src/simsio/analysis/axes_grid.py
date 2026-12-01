@@ -83,9 +83,10 @@ class AxesGrid(axg.ImageGrid):
 
     Parameters are `axg.ImageGrid`'s, minus the deprecated `ngrids`, plus
 
-    share_x, share_y : bool, default: True
+    share_x, share_y : bool or "all", default: True
         Share the x-axis down each column and the y-axis along each row, as
-        `axg.Grid` does -- `axg.ImageGrid` forces both on.
+        `axg.Grid` does -- `axg.ImageGrid` forces both on. `"all"` shares that axis
+        across the whole grid.
     label_side : side or (side, side), default: ("bottom", "left")
         Sides carrying the ticks, tick labels and axis labels, given in any order --
         full names or abbreviated letters, e.g. "lt" or ("top", "left").
@@ -124,7 +125,11 @@ class AxesGrid(axg.ImageGrid):
         self._colorbar_location = _resolve_side(cbar_location)
         self._colorbar_pad = cbar_pad
         self._colorbar_size = cbar_size
-        self._share = (share_all or share_x, share_all or share_y)
+        share = [share_all or share_x, share_all or share_y]
+        if any(s not in {True, False, "all"} for s in share):
+            raise ValueError(f"share_x/share_y must be bool or 'all', got {share}")
+        self._share = tuple(map(bool, share))
+        everywhere = [s == "all" for s in share]  # joined below, once the tiles exist
         self._label_mode, self._label_sides = "keep", parse_sides(label_side)
         # ImageGrid.__init__ hardwires share_x/share_y: only Grid's honours them
         axg.Grid.__init__(
@@ -135,12 +140,17 @@ class AxesGrid(axg.ImageGrid):
             direction=direction,
             axes_pad=axes_pad,
             share_all=share_all,
-            share_x=share_x,
-            share_y=share_y,
+            share_x=share[0] is True,
+            share_y=share[1] is True,
             aspect=aspect,
             label_mode="keep",
             axes_class=axes_class,
         )
+        for ax in self.axes_all[1:]:
+            if everywhere[0]:
+                ax.sharex(self.axes_all[0])
+            if everywhere[1]:
+                ax.sharey(self.axes_all[0])
         for cax in self.cbar_axes:
             fig.add_axes(cax)
         if cbar_set_cax:
