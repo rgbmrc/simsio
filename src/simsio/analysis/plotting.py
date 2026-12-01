@@ -589,8 +589,12 @@ def _categorical_sm(obs, uniq=None):
 def _cbar_obs_grid(cbar_obs, ug, grid_kwds):
     """A copy of `cbar_obs` per tile, its `sm` scaled over the tiles sharing its
     colorbar: the whole grid, the row or column an edge bar serves, or the tile."""
-    agg = {"single": (0, 1), "each": ()}.get(grid_kwds["cbar_mode"])
-    if agg is None:  # edge: one bar per row, or per column
+    mode = grid_kwds["cbar_mode"]
+    if mode in {None, "single"}:  # None: colors only, no bar
+        agg = (0, 1)
+    elif mode == "each":
+        agg = ()
+    else:  # edge: one bar per row, or per column
         agg = (1,) if grid_kwds["cbar_location"] in {"left", "right"} else (0,)
     obs_grid, done = np.empty(ug.shape[:2], object), {}
     for ij in np.ndindex(*obs_grid.shape):
