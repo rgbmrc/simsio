@@ -151,6 +151,13 @@ usually carry the same marker.
   singletons, but we still need to allow copies with different attrs. Then
   `F is not F_copy`, which seems fine because `==` should also have returned False
   if attrs differ.
+- 💡 (optional) `>>` as the composition operator: `a @ b` means `b(a(x))`, a pipeline
+  order that is fine in itself (the left operand is the source and fixes the
+  result's type) but reads backwards to anyone used to `@` as matmul / `∘`. `>>`
+  shows its direction: `energy >> abs_ >> mean_(axis=-1)`. `__rshift__`/`__rrshift__`
+  next to `__matmul__`; then either keep `@` as an alias or drop it (sole user,
+  breaking is fine: grep `analysis/` and `simsio` itself for ` @ ` on quantities —
+  not numpy matmuls).
 
 ## analysis: organize & grids
 
