@@ -249,14 +249,18 @@ def cfg_pop(*uids, group=None):
     for p, us in cfgs_paths.items():
         with cfg_lock(p) as f, cfg_update(f) as cfg:
             for u in us:
+                dirs = set()
                 for h in rc["IO-handlers"].values():
-                    glob = h.split(",")[0].strip()
-                    glob = Template(glob).substitute(uid=u, key="*")
-                    for p in Path(dir).glob(u):  # TODO: make recursive?
-                        if p.is_file():
-                            p.unlink()
-                        elif p.is_dir():
-                            rmtree(p)
+                    tpl = Template(h.split(",")[0].strip())
+                    # the serializer appends the extension
+                    for q in Path().glob(tpl.substitute(uid=u, key="*") + "*"):
+                        rmtree(q) if q.is_dir() else q.unlink()
+                    d = Path(tpl.substitute(uid=u, key="_")).parent
+                    if d.name == u:
+                        dirs.add(d)
+                for d in dirs:  # per-uid dirs left empty
+                    if d.is_dir() and not any(d.iterdir()):
+                        d.rmdir()
                 cfg.pop(u)
                 logger.info(f"Deleted {u}")
 

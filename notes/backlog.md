@@ -22,8 +22,6 @@ usually carry the same marker.
 `settings`, `configs`, `iocore`, `serializers`, `simulations`, `runsim`.
 
 - 💡 `settings`: read `lib/simsio/.simsiorc` (or a packaged copy) as defaults under the project's `.simsiorc`; today each `rc.get` carries its own `fallback=`.
-- 🐛 `configs.cfg_pop` iterates `Path(dir).glob(u)` where `dir` is the builtin, and
-  the glob ignores the handler path template it just built.
 - 🐛 `configs.cfg_sort` raises `NotImplementedError` on entry; the body references
   `uids_sort`, which cannot be imported without a circular import
   (`configs` ← `analysis.organize`).
