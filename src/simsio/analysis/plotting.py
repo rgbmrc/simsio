@@ -34,6 +34,7 @@ __all__ = [
     "report_2d",
     "sanitize_fig_name",
     "sm_from_obs",
+    "split_uncertainties",
 ]
 
 logger = logging.getLogger(__name__)
@@ -94,15 +95,41 @@ def plot_1d_data(x_obs, y_obs, u=None, ax=None, **plot_kwds):
             return None
     # use apply_obs_props on l instead?
     plot_kwds = _parse_obs_props(y_obs, "plot_kwds", **plot_kwds)
+    y, yerr = split_uncertainties(y)
+    x, xerr = split_uncertainties(x) if x_obs else (np.arange(len(y)), None)
     err = getattr(y_obs, "err", None)  # a Measure: error bars, 1-d y only
     if err is not None and np.ndim(y) == 1:
+        yerr = err(u)
+    if yerr is not None or xerr is not None:
         # errorbar(x, y) draws a line of the data too, ax.lines holds it
-        return ax.errorbar(x if x_obs else np.arange(len(y)), y, err(u), **plot_kwds)
+        if np.ndim(y) == 1:
+            return ax.errorbar(x, y, yerr, xerr, **plot_kwds)
+        # one line per column, as ax.plot
+        cols = (
+            np.ma.asarray(a).T if np.ndim(a) == 2 else [a] * y.shape[1]
+            for a in (x, y, yerr, xerr)
+        )
+        return [ax.errorbar(*a, **plot_kwds) for a in zip(*cols)]
     if x_obs:
         l = ax.plot(x, y, **plot_kwds)
     else:
         l = ax.plot(y, **plot_kwds)
     return l
+
+
+def split_uncertainties(a):
+    """Nominal values and standard deviations of `a` if it holds `uncertainties`
+    numbers (masked as `a`, plain floats count as exact), else `a` and None."""
+    arr = np.ma.asanyarray(a)
+    if arr.dtype != object or not any(hasattr(v, "std_dev") for v in arr.compressed()):
+        return a, None
+    mask, vals = np.ma.getmaskarray(arr), arr.filled(np.nan)
+
+    def part(attr, exact):
+        f = np.frompyfunc(lambda v: getattr(v, attr, exact(v)), 1, 1)
+        return np.ma.array(f(vals).astype(float), mask=mask)
+
+    return part("nominal_value", lambda v: v), part("std_dev", lambda v: 0.0)
 
 
 def axes_1d(ug, it, cbar_obs=None, plotting_func=None, plot_kwds=None, ax=None):
