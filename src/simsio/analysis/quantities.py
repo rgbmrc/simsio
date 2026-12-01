@@ -133,7 +133,12 @@ class Function:
         self.func = func
         if isinstance(self.label, Function):
             self.label = self.label.func  # avoid "partial"
-        elif not callable(self.label) and USE_TEX and not self.label.startswith("$"):
+        elif (
+            self.label
+            and not callable(self.label)
+            and USE_TEX
+            and not self.label.startswith("$")
+        ):
             self.label = rf"$\text{{{self.label}}}$"
         assert self.name not in self.INVALID_NAMES
         if self.name in self._register:
