@@ -114,12 +114,31 @@ def rdev(x):
 rdev_log = Function(rdev @ abs_, scale="log")
 
 
+def _obj_array(v):
+    """`v` as an object array: a (nested) list/tuple/array is kept as is, anything else
+    (a quantity may itself be iterable) becomes 0-d."""
+    if isinstance(v, (list, tuple, np.ndarray)):
+        return np.array(v, dtype=object)
+    a = np.empty((), object)
+    a[()] = v
+    return a
+
+
 def dev_obs(x, y, dev=adev, first=False):
-    # TODO support y/dev array (broadcast)
-    x, y = +x, +y
+    """`x[:-1]` and the deviation `dev` of `y` from its last entry (the first with
+    `first`, as then everything is reversed). `y` and `dev` may be (nested) lists, then
+    broadcast against each other: the result is a list of the same shape."""
+
+    def one(y, dev):
+        y = +y
+        return (y[::-1] if first else y) @ dev
+
+    x = +x
     if first:
-        x, y = x[::-1], y[::-1]
-    return x[:-1], y @ dev
+        x = x[::-1]
+    res = np.frompyfunc(one, 2, 1)(_obj_array(y), _obj_array(dev))
+    # all 0-d: frompyfunc hands back the bare object
+    return x[:-1], res.tolist() if isinstance(res, np.ndarray) else res
 
 
 def dev_ref(y, ref, dev=adev):
