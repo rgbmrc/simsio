@@ -18,6 +18,7 @@ from simsio.simulations import (
 )
 
 __all__ = [
+    "align",
     "common_par",
     "get_sims_array",
     "ref_sims",
@@ -90,6 +91,47 @@ def uids_grid(sims, keys) -> xr.DataArray:
     # coords = {k.name: v for k, v in uniq.items()}
     # coords |= {k: (k.name, v) for k, v in uniq.items()}
     return xr.DataArray(grid, coords, tuple(k.name for k in keys), group)
+
+
+def _compact(a, p):
+    """Entries of `a` where `p` first along the last axis, in order; the rest missing."""
+    i = np.argsort(~p, -1, kind="stable")
+    a = np.take_along_axis(a, i, -1)
+    if a.dtype.kind in "biu":
+        a = a.astype(float)
+    elif a.dtype.kind not in "fc":
+        a = a.astype(object)
+    a[~np.take_along_axis(p, i, -1)] = None if a.dtype == object else np.nan
+    return a
+
+
+def align(da, dim, new_dim=None, present=None, ascending=True) -> xr.DataArray:
+    """Compact `da` along `dim`: at each point of the other dims, the entries where
+    `present` (default `da.notnull()`, broadcast against `da`) in the order of `dim`
+    (reversed unless `ascending`), then missing ones (None in object arrays, NaN
+    otherwise) up to the longest row. The result runs along `new_dim` (default
+    `f"{dim}_ind"`, integer positions) and keeps the `dim` value of each entry as a
+    coordinate on the dims of `present`. E.g. a scan whose `trunc_cut` values depend on
+    the mass, aligned at the finest of each (pass the vacua as `present` to align the
+    excitations on them), or a sparse table compacted. `new_dim` takes the place of
+    `dim` in the dim order. Spacing is the caller's business.
+    """
+    new_dim = new_dim or f"{dim}_ind"
+    present = da.notnull() if present is None else present
+    if not ascending:
+        da, present = (x.isel({dim: slice(None, None, -1)}) for x in (da, present))
+
+    def compact(x, p):
+        return xr.apply_ufunc(
+            _compact, x, p, input_core_dims=[[dim], [dim]], output_core_dims=[[new_dim]]
+        )
+
+    vals = compact(present[dim].broadcast_like(present), present)
+    n = int(present.sum(dim).max())
+    out = compact(da, present.broadcast_like(da))
+    out = out.assign_coords({dim: vals}).isel({new_dim: slice(n)})
+    order = [new_dim if d == dim else d for d in da.dims]
+    return out.assign_coords({new_dim: range(n)}).transpose(*order)
 
 
 def ref_sims(ug: xr.DataArray, ref_ug: xr.DataArray | None = None, **sel) -> Measure:
@@ -233,6 +275,10 @@ class UIDSGrid:
         val = np.unique(obs(self._obj))
         assert val.size == 1
         return self._obj.expand_dims({obs.name: val}, axis)
+
+    def align(self, dim, new_dim=None, present=None, ascending=True) -> xr.DataArray:
+        dim = Function.get(dim).name
+        return align(self._obj, dim, new_dim, present, ascending)
 
     def transpose(self, *dim: Hashable, **transpose_kwds):
         names = [Function.get(d).name if d is not ... else d for d in dim]
