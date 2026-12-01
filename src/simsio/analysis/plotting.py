@@ -189,6 +189,7 @@ def report_1d(
     fig=None,
     **grid_kwds,
 ):
+    x_obs, y_obs = _as_obs(x_obs), _as_obs(y_obs)
     # DEL cycler=None hack while cycler not implemented
     dims = dict(zip(REPORT_1D_DIMS, [y_titles, x_titles, None, cbar_obs]))
     # TODO x/y order, cbar
@@ -274,6 +275,13 @@ def grid_from_obs(obs, u):
         return UniformGrid.from_points(uniq, scale).extent
     except ValueError:
         return (-0.5, len(vals) - 0.5)
+
+
+def _as_obs(obs):
+    """Strings among `obs` (registered names, dpath paths) as Measures, since they are
+    evaluated on sims; anything else as is (a Function may well take the sims array)."""
+    as_obs = np.frompyfunc(lambda o: Measure.get(o) if isinstance(o, str) else o, 1, 1)
+    return as_obs(obs)
 
 
 def _prepare_uids_grid(ug, dims, reserve=()):
@@ -432,10 +440,10 @@ def report_2d(
     **grid_kwds,
 ):
     # 2d because obs is laid out over the grid: (rows, cols), either one broadcast
-    obs = np.atleast_2d(Function.get_array(obs))
+    obs = np.atleast_2d(_as_obs(obs))
     # TODO support array of...
-    x_obs = Function.get(x_obs)
-    y_obs = Function.get(y_obs)
+    x_obs = _as_obs(x_obs)
+    y_obs = _as_obs(y_obs)
 
     # cbar positioning defaults: one bar per distinct obs
     rows, cols = obs.shape[:2]
