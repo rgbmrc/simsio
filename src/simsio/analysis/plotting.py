@@ -193,6 +193,21 @@ def report_1d(
     fig=None,
     **grid_kwds,
 ):
+    """`y_obs` against `x_obs` over the uid grid `ug`, one tile per (row, col).
+
+    The slots `REPORT_1D_DIMS` (row, col, cycler, cmap) are fed by `y_titles`,
+    `x_titles`, (none yet), `cbar_obs`: a Measure naming a grid dim claims it (named
+    ones first), `...` the next unclaimed dim in grid order, None skips the slot. Dims
+    left over are drawn inside each tile (a 2-D x/y plots one line per column). An
+    `x_obs`/`y_obs` naming a grid dim reserves it: it varies along the plot and no
+    slot may claim it (ValueError). Nesting `ug` in lists, or `x_obs`/`y_obs` (then
+    broadcast), adds dims explicitly.
+
+    Titles read `label=value` and sit top/left, on the opposite edge if a colorbar is
+    there; labels go opposite the titles (`_sides`). `grid_kwds` go to `AxesGrid`; its
+    pads are the white space on top of what the tiles draw between them (see
+    `AxesGrid.fit_axes_pad`, a zero pad turns the fit off).
+    """
     x_obs, y_obs = _as_obs(x_obs), _as_obs(y_obs)
     # DEL cycler=None hack while cycler not implemented
     dims = dict(zip(REPORT_1D_DIMS, [y_titles, x_titles, None, cbar_obs]))
@@ -443,6 +458,9 @@ def report_2d(
     fig=None,
     **grid_kwds,
 ):
+    """Images of `obs` over the uid grid `ug`, the dims left after the (row, col) slots
+    imaged. Slots, titles and `grid_kwds` as in `report_1d`; `obs` may be a 2-D array
+    (rows, cols) of quantities, broadcast. One colorbar per distinct obs by default."""
     # 2d because obs is laid out over the grid: (rows, cols), either one broadcast
     obs = np.atleast_2d(_as_obs(obs))
     # TODO support array of...
