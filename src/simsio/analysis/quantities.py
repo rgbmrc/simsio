@@ -419,6 +419,14 @@ class Function:
         # OPT avoid np.frompyfunc every time? mah, it's fast
         return np.frompyfunc(cls.get, 1, 1)(func_like)
 
+    def val_text(self, val):
+        """The display text of a value, from the `val_labels` attr (a mapping, or a
+        callable): e.g. TeX for string-valued quantities. None without one."""
+        labels = getattr(self, "val_labels", None)
+        if labels is None:
+            return None
+        return labels(val) if callable(labels) else labels.get(val)
+
     def string(self, x=None, val=_DEFAULT_SENTINEL, fmt="", sep=None, math=None):
         # TODO USE_TEX
         l = self.label
@@ -430,6 +438,8 @@ class Function:
             val = as_scalar(val)
             if sep is None:
                 sep = "${}={}$" if l else ""
+            if (text := self.val_text(val)) is not None:
+                val, fmt, math = text, "", False  # the text brings its own $
             if math is None:
                 math = is_numeric(val)
             if math:  # str since np.nan != np.nan and np.nan is not float("nan")

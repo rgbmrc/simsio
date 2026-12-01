@@ -145,6 +145,8 @@ usually carry the same marker.
   silently carry a stale reference. Plan (mirror what `filter` already does, make
   `compose_attrs` drop `exact`, propagate only where valid, `exact=True` for
   parameters): `notes/simsio-measure-exact-propagation.md`.
+  `val_labels` (value → display text) is copied the same way: harmless as a mapping
+  (a value it does not know falls back to the raw one), wrong as a callable after `@`.
 - 💡 `Function == Function.name`, `is` to distinguish? Justified if we make them
   singletons, but we still need to allow copies with different attrs. Then
   `F is not F_copy`, which seems fine because `==` should also have returned False
