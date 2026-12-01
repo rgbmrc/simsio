@@ -193,6 +193,8 @@ def sims_from_xarray(ds, sources, recipe=None, dims=None, name=None) -> xr.DataA
         par["derived"] = deepcopy(recipe) | {"sources": [s.uid for s in srcs]}
         sim = default_sim_class()(cfg=par)  # readonly, fresh UUID: nothing on disk
         sim["res"] = res
+        # OPT check Measure.get(d)(sim) == point[d] for d in dims, warn otherwise: the
+        # coords come from ds, titles/colors from par (e.g. a key some sources lack)
         sim_registry[sim.uid] = sim
         grid[idx] = sim
     coords = {d: ds[d].values for d in dims}
