@@ -94,6 +94,10 @@ def plot_1d_data(x_obs, y_obs, u=None, ax=None, **plot_kwds):
             return None
     # use apply_obs_props on l instead?
     plot_kwds = _parse_obs_props(y_obs, "plot_kwds", **plot_kwds)
+    err = getattr(y_obs, "err", None)  # a Measure: error bars, 1-d y only
+    if err is not None and np.ndim(y) == 1:
+        # errorbar(x, y) draws a line of the data too, ax.lines holds it
+        return ax.errorbar(x if x_obs else np.arange(len(y)), y, err(u), **plot_kwds)
     if x_obs:
         l = ax.plot(x, y, **plot_kwds)
     else:

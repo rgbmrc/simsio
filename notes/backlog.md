@@ -154,6 +154,19 @@ usually carry the same marker.
   the commented-out block in `uids_grid`) — that would let `transpose_grid` drop its
   `.name` juggling and the `HACK` branch.
 - ✅ warn on duplicate params in `uids_grid`.
+- 💡 **derived data as in-memory simulations**: a frequent pattern is to extrapolate or
+  fit over groups of simulations (xarray, vectorized: e.g. `tc_dataset` in
+  `analysis/qpdf_common.py`) and then plot the result with `report_*`, which only takes
+  `Measure(sim)`. Today each case hand-writes a lookup Measure (`trend_measure` in
+  `analysis/nf2_gaps.py`). Preferred direction: a helper `sims_from_xarray(ds, dims)`
+  turning each point into a memory-only `Simulation` (par = the recipe: source uids +
+  method parameters; res = the values, errors, ...), so that `uids_grid`, `Measure.get("res/cc")`,
+  titles and `ref_sims` work unchanged, including on reduced grids (e.g. keyed by `m`
+  after an `ag -> 0` fit) and with the same code if the computation is later promoted
+  to a real, written simulation. Needs a memory-only mode: a readonly open of a missing
+  uid already keeps `par = cfg` in memory (`Simulation.__init__`); untested for `res`, and
+  for in-memory uids in the session registry. Fallback: `Measure.from_xarray(da)` selecting
+  along dims named after registered Measures.
 - ✅ `organize.uids_grid` now reports the offending coord tuple and the discarded
   uids for each duplicate group, and discards (with a uid-reporting warning) sims
   that raise while computing a grid key — e.g. a crashed run with incomplete `par`.
