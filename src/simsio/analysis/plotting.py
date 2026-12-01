@@ -17,7 +17,7 @@ from simsio.analysis.axes_grid import (
 from simsio.analysis.grids import LinearGrid, UniformGrid, bin_edges
 from simsio.analysis.organize import nest_grids, transpose_grid
 from simsio.analysis.quantities import Function, Measure
-from simsio.analysis.utils import sanitize_path
+from simsio.analysis.utils import is_numeric, sanitize_path
 
 __all__ = [
     "add_cbar",
@@ -522,11 +522,14 @@ def sm_from_obs(obs, us=None):
     colorbar needs. Never touches `obs`: the caller owns where they are stored."""
     # copy: ScalarMappable(norm=my_norm).norm is my_norm, and an obs must not be
     # scaled by the figures that plot it (see autoscale_norms)
+    uniq = None if us is None else uniq_flat_mask(obs(us))
+    categorical = uniq is not None and uniq.size and not is_numeric(uniq)
+    if categorical or isinstance(getattr(obs, "cmap", None), dict):
+        return _categorical_sm(obs, uniq)
     norm = copy(getattr(obs, "norm", None)) or colors.Normalize()
     cmap = copy(plt.get_cmap(getattr(obs, "cmap", None)))
     cbar_kwds = {}
     if us is not None:
-        uniq = uniq_flat_mask(obs(us))
         if getattr(obs, "digitize", uniq.size < MAX_DIGITIZED):
             cmap = cmap.resampled(uniq.size)
             # one band per value, one tick at its center; the bands are equally
@@ -549,6 +552,38 @@ def sm_from_obs(obs, us=None):
         else:
             norm.autoscale_None(uniq)
     return cm.ScalarMappable(norm, cmap), cbar_kwds
+
+
+class CategoricalMappable(cm.ScalarMappable):
+    """A ScalarMappable over categories, each the color at its position in
+    `categories`: `to_rgba` takes the categories themselves (or their positions)."""
+
+    def __init__(self, categories, cmap):
+        self.categories = list(categories)
+        n = len(self.categories)
+        super().__init__(colors.BoundaryNorm(np.arange(n + 1) - 0.5, n), cmap)
+
+    def to_rgba(self, x, *args, **kwds):
+        if np.asarray(x).dtype.kind not in "biuf":
+            x = np.vectorize(self.categories.index, otypes=[int])(x)
+        return super().to_rgba(x, *args, **kwds)
+
+
+def _categorical_sm(obs, uniq=None):
+    """`sm_from_obs` for non-numeric values (or a `cmap` dict {value: color}, whose
+    order is the categories'), one band per category, ticked with its `val_labels`."""
+    cmap = getattr(obs, "cmap", None)
+    if isinstance(cmap, dict):
+        cats = [c for c in cmap if uniq is None or c in uniq]
+        if unknown := set(() if uniq is None else uniq) - set(cmap):
+            raise ValueError(f"{obs!r}: no color in its cmap for {sorted(unknown)}")
+        cmap = colors.ListedColormap([cmap[c] for c in cats])
+    else:
+        cats = list(uniq)
+        cmap = plt.get_cmap(cmap).resampled(len(cats))
+    texts = [t if (t := obs.val_text(c)) is not None else str(c) for c in cats]
+    cbar_kwds = {"ticks": range(len(cats)), "format": ticker.FixedFormatter(texts)}
+    return CategoricalMappable(cats, cmap), cbar_kwds
 
 
 def _cbar_obs_grid(cbar_obs, ug, grid_kwds):

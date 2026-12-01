@@ -166,6 +166,16 @@ usually carry the same marker.
 
 ## analysis: plotting
 
+- 🐛 `report_1d` with an `x_obs` naming a grid dim *and* another unclaimed dim left
+  inside the tile draws one line per x value: `transpose_grid` pins the reserved (x)
+  dim last, while `ax.plot` draws columns, so the tile block `(other, x)` is read the
+  wrong way round. Without a dim-named x (e.g. `trunc_cut` over a `tc_step` grid) the
+  lines come out right. Workaround: claim the other dim with `cbar_obs` (one call per
+  line). Fix: put the reserved dims of report_1d first among the tile dims.
+- 💡 (tentative) a tuple of observables overlaid in one tile (the cycler axis), a list
+  spread over the tiles: e.g. a value and its raw counterpart with `plot_kwds`
+  `mfc="none"`, with no custom `plotting_func`. Risky: nested lists/tuples already mean
+  grid axes to `_prepare_arrays`, and `_dim_names` walks ragged ones.
 - 🐛 `report_1d(..., y_titles=None)` raises `x and y must have same first dimension`
   from `plot_1d_data` when `x_obs` is *stacked*, as `filters.dev_obs` returns it:
   dropping the row dimension leaves `_prepare_arrays` broadcasting `x_obs` against a

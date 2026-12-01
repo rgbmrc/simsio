@@ -377,7 +377,7 @@ class Function:
             func = cls(func, _from, **attrs)
             name = func.name
             # Function._register[name] = func
-            if hasattr(func, "cmap") and not isinstance(func.cmap, str):
+            if isinstance(getattr(func, "cmap", None), mpl.colors.Colormap):
                 mpl.colormaps.register(func.cmap, name=name, force=True)
             return func
 
