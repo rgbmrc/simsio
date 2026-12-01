@@ -118,6 +118,12 @@ usually carry the same marker.
   measures sharing a name collide. `Measure.__init__` papers over this by purging
   caches on redefinition; the warning about overwriting is currently suppressed
   (`quantities.py`, "output a sensible amount of warnings").
+  🐛 and the purge does not fire: `Measure.__init__` looks up the registered measure
+  *after* `Function.__init__` has registered `self` under the name, so it finds itself
+  and purges nothing. Re-registering `@Measure.register() def f` in a cell returns the
+  old cached values (on disk and `sims_from_xarray` sims alike) until
+  `purge_caches()`. A naive fix purges on every `Measure.get("res/...")` (fresh
+  partial each call), so decide what counts as a redefinition first.
 - 🐛 `Measure.from_path`/`Function.get` resolve with `dpath.get`, which globs by
   *enumeration* over the simulation mapping — and a `Cache` only enumerates keys
   already loaded. So `Measure.get("res/e0")` misses on a freshly opened simulation
@@ -139,6 +145,8 @@ usually carry the same marker.
   silently carry a stale reference. Plan (mirror what `filter` already does, make
   `compose_attrs` drop `exact`, propagate only where valid, `exact=True` for
   parameters): `notes/simsio-measure-exact-propagation.md`.
+  `val_labels` (value → display text) is copied the same way: harmless as a mapping
+  (a value it does not know falls back to the raw one), wrong as a callable after `@`.
 - 💡 `Function == Function.name`, `is` to distinguish? Justified if we make them
   singletons, but we still need to allow copies with different attrs. Then
   `F is not F_copy`, which seems fine because `==` should also have returned False
@@ -152,25 +160,22 @@ usually carry the same marker.
   the commented-out block in `uids_grid`) — that would let `transpose_grid` drop its
   `.name` juggling and the `HACK` branch.
 - ✅ warn on duplicate params in `uids_grid`.
-- 💡 **derived data as in-memory simulations**: a frequent pattern is to extrapolate or
-  fit over groups of simulations (xarray, vectorized: e.g. `tc_dataset` in
-  `analysis/qpdf_common.py`) and then plot the result with `report_*`, which only takes
-  `Measure(sim)`. Today each case hand-writes a lookup Measure (`trend_measure` in
-  `analysis/nf2_gaps.py`). Preferred direction: a helper `sims_from_xarray(ds, dims)`
-  turning each point into a memory-only `Simulation` (par = the recipe: source uids +
-  method parameters; res = the values, errors, ...), so that `uids_grid`, `Measure.get("res/cc")`,
-  titles and `ref_sims` work unchanged, including on reduced grids (e.g. keyed by `m`
-  after an `ag -> 0` fit) and with the same code if the computation is later promoted
-  to a real, written simulation. Needs a memory-only mode: a readonly open of a missing
-  uid already keeps `par = cfg` in memory (`Simulation.__init__`); untested for `res`, and
-  for in-memory uids in the session registry. Fallback: `Measure.from_xarray(da)` selecting
-  along dims named after registered Measures.
 - ✅ `organize.uids_grid` now reports the offending coord tuple and the discarded
   uids for each duplicate group, and discards (with a uid-reporting warning) sims
   that raise while computing a grid key — e.g. a crashed run with incomplete `par`.
 
 ## analysis: plotting
 
+- 🐛 `report_1d` with an `x_obs` naming a grid dim *and* another unclaimed dim left
+  inside the tile draws one line per x value: `transpose_grid` pins the reserved (x)
+  dim last, while `ax.plot` draws columns, so the tile block `(other, x)` is read the
+  wrong way round. Without a dim-named x (e.g. `trunc_cut` over a `tc_step` grid) the
+  lines come out right. Workaround: claim the other dim with `cbar_obs` (one call per
+  line). Fix: put the reserved dims of report_1d first among the tile dims.
+- 💡 (tentative) a tuple of observables overlaid in one tile (the cycler axis), a list
+  spread over the tiles: e.g. a value and its raw counterpart with `plot_kwds`
+  `mfc="none"`, with no custom `plotting_func`. Risky: nested lists/tuples already mean
+  grid axes to `_prepare_arrays`, and `_dim_names` walks ragged ones.
 - 🐛 `report_1d(..., y_titles=None)` raises `x and y must have same first dimension`
   from `plot_1d_data` when `x_obs` is *stacked*, as `filters.dev_obs` returns it:
   dropping the row dimension leaves `_prepare_arrays` broadcasting `x_obs` against a

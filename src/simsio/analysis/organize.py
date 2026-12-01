@@ -1,5 +1,6 @@
 import logging
 from collections.abc import Hashable, Sequence
+from copy import deepcopy
 from warnings import warn
 
 import numpy as np
@@ -7,9 +8,24 @@ import xarray as xr
 
 from simsio.analysis.quantities import Function, Measure
 from simsio.configs import SimsQuery
-from simsio.simulations import Simulation, get_sim, get_sims_iter, sims_iter_like_arg
+from simsio.simulations import (
+    Simulation,
+    default_sim_class,
+    get_sim,
+    get_sims_iter,
+    sim_registry,
+    sims_iter_like_arg,
+)
 
-__all__ = ["get_sims_array", "ref_sims", "stack_grids", "uids_grid", "uids_sort"]
+__all__ = [
+    "common_par",
+    "get_sims_array",
+    "ref_sims",
+    "sims_from_xarray",
+    "stack_grids",
+    "uids_grid",
+    "uids_sort",
+]
 
 logger = logging.getLogger(__name__)
 np.set_printoptions(formatter={"object": str})
@@ -92,6 +108,97 @@ def ref_sims(ug: xr.DataArray, ref_ug: xr.DataArray | None = None, **sel) -> Mea
     label = Measure.strings([*map(Measure.get, sel)], vals=sel.values(), junc=",")
     # uncached: refs of equal sel on different grids share the name, hence the key
     return Measure(lambda s: refs.get(s.uid), name=name, label=label, cached=False)
+
+
+def _equal(a, b):
+    try:
+        return bool(a == b)
+    except ValueError:  # arrays
+        return np.array_equal(a, b)
+
+
+def common_par(pars):
+    """The entries shared by every dict of `pars`, recursively: a key present in all
+    with equal values (dicts recurse, keeping what they share). A copy."""
+    pars = list(pars)
+    if not pars:
+        return {}
+    out = {}
+    for k, v in pars[0].items():
+        vs = [p[k] for p in pars[1:] if k in p]
+        if len(vs) < len(pars) - 1:
+            continue
+        if isinstance(v, dict):
+            if all(isinstance(w, dict) for w in vs):
+                out[k] = common_par([v, *vs])
+        elif all(_equal(v, w) for w in vs):
+            out[k] = deepcopy(v)
+    return out
+
+
+def _all_nan(vals):
+    a = np.asarray(vals)
+    if a.dtype == object:  # e.g. uncertainties
+        a = np.frompyfunc(lambda x: getattr(x, "nominal_value", x), 1, 1)(a)
+    try:
+        return bool(np.all(np.isnan(np.asarray(a, float))))
+    except (TypeError, ValueError):  # not numeric: data
+        return False
+
+
+def sims_from_xarray(ds, sources, recipe=None, dims=None, name=None) -> xr.DataArray:
+    """Grid of in-memory simulations, one per point of `dims` (default: all of
+    `ds.dims`) with `ds`'s coords there: data derived from `sources` (uid grids, e.g.
+    the ones an extrapolation reduced) in xarray, made addressable by Measures, titles
+    and `report_*`.
+
+    Each sim is readonly with a fresh UUID, hence memory-only, and registered (so
+    `get_sim` and `purge_caches` reach it). Its par is what the `sources` at the point
+    (selected along the `dims` they share) have in common, so Measures of the kept
+    coords (e.g. the model parameters) work and those of the reduced ones raise, plus
+    `derived`: `recipe` and the source uids. Its res holds every data variable at the
+    point, as is (arrays over its dims not in `dims`, `.item()` if scalar) and the
+    coords of those remaining dims. A point with no sources or only NaN data is None,
+    as a missing sim in `uids_grid`. A `ds` variable named like a real res key feeds
+    the Measures reading that key.
+    """
+    if isinstance(ds, xr.DataArray):
+        ds = ds.to_dataset(name=ds.name or "value")
+    if isinstance(sources, xr.DataArray):
+        sources = [sources]
+    dims = list(ds.dims if dims is None else dims)
+    inner = [d for d in ds.dims if d not in dims]
+    recipe = dict(recipe or {})
+    shape = tuple(ds.sizes[d] for d in dims)
+    grid = np.empty(shape, dtype=object)
+    for idx in np.ndindex(shape):
+        point = {d: ds[d].values[i] for d, i in zip(dims, idx)}
+        srcs = [
+            s
+            for src in sources
+            for s in src.sel(
+                {d: v for d, v in point.items() if d in src.dims}
+            ).values.flat
+            if isinstance(s, Simulation)
+        ]
+        at = ds.isel(dict(zip(dims, idx)))
+        res = {
+            k: v.values.item() if v.ndim == 0 else v.values
+            for k, v in at.data_vars.items()
+        }
+        if not srcs or all(map(_all_nan, res.values())):
+            continue
+        res |= {d: ds[d].values for d in inner}
+        par = common_par(s["par"] for s in srcs)
+        par["derived"] = deepcopy(recipe) | {"sources": [s.uid for s in srcs]}
+        sim = default_sim_class()(cfg=par)  # readonly, fresh UUID: nothing on disk
+        sim["res"] = res
+        # OPT check Measure.get(d)(sim) == point[d] for d in dims, warn otherwise: the
+        # coords come from ds, titles/colors from par (e.g. a key some sources lack)
+        sim_registry[sim.uid] = sim
+        grid[idx] = sim
+    coords = {d: ds[d].values for d in dims}
+    return xr.DataArray(grid, coords, dims, name)
 
 
 @sims_iter_like_arg

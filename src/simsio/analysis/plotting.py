@@ -17,7 +17,8 @@ from simsio.analysis.axes_grid import (
 from simsio.analysis.grids import LinearGrid, UniformGrid, bin_edges
 from simsio.analysis.organize import nest_grids, transpose_grid
 from simsio.analysis.quantities import Function, Measure
-from simsio.analysis.utils import sanitize_path
+from simsio.analysis.utils import is_numeric, sanitize_path
+from simsio.simulations import Simulation
 
 __all__ = [
     "add_cbar",
@@ -34,6 +35,7 @@ __all__ = [
     "report_2d",
     "sanitize_fig_name",
     "sm_from_obs",
+    "split_uncertainties",
 ]
 
 logger = logging.getLogger(__name__)
@@ -94,15 +96,46 @@ def plot_1d_data(x_obs, y_obs, u=None, ax=None, **plot_kwds):
             return None
     # use apply_obs_props on l instead?
     plot_kwds = _parse_obs_props(y_obs, "plot_kwds", **plot_kwds)
+    y, yerr = split_uncertainties(y)
+    x, xerr = split_uncertainties(x) if x_obs else (np.arange(len(y)), None)
     err = getattr(y_obs, "err", None)  # a Measure: error bars, 1-d y only
     if err is not None and np.ndim(y) == 1:
+        yerr = err(u)
+    if yerr is not None or xerr is not None:
         # errorbar(x, y) draws a line of the data too, ax.lines holds it
-        return ax.errorbar(x if x_obs else np.arange(len(y)), y, err(u), **plot_kwds)
+        if np.ndim(y) == 1:
+            return ax.errorbar(x, y, yerr, xerr, **plot_kwds)
+        # one line per column, as ax.plot
+        cols = (
+            np.ma.asarray(a).T if np.ndim(a) == 2 else [a] * y.shape[1]
+            for a in (x, y, yerr, xerr)
+        )
+        return [ax.errorbar(*a, **plot_kwds) for a in zip(*cols)]
     if x_obs:
         l = ax.plot(x, y, **plot_kwds)
     else:
         l = ax.plot(y, **plot_kwds)
     return l
+
+
+def split_uncertainties(a):
+    """Nominal values and standard deviations of `a` if it holds `uncertainties`
+    numbers (masked as `a`, plain floats count as exact), else `a` and None."""
+    arr = np.ma.asanyarray(a)
+    if arr.dtype != object or not any(hasattr(v, "std_dev") for v in arr.compressed()):
+        return a, None
+    mask, vals = np.ma.getmaskarray(arr), arr.filled(np.nan)
+
+    def part(attr, exact):
+        f = np.frompyfunc(lambda v: getattr(v, attr, exact(v)), 1, 1)
+        return np.ma.array(f(vals).astype(float), mask=mask)
+
+    return part("nominal_value", lambda v: v), part("std_dev", lambda v: 0.0)
+
+
+def _has_sims(us):
+    """Whether the (masked, possibly broadcast) array `us` holds any simulation."""
+    return any(isinstance(s, Simulation) for s in np.ma.asanyarray(us).compressed())
 
 
 def axes_1d(ug, it, cbar_obs=None, plotting_func=None, plot_kwds=None, ax=None):
@@ -117,13 +150,11 @@ def axes_1d(ug, it, cbar_obs=None, plotting_func=None, plot_kwds=None, ax=None):
             continue
         _ug = ug[it.multi_index]
         _plot_kwds = plot_kwds.copy()
-        if cbar_obs:
+        # the cbar_obs only colors: what is drawn must not depend on it
+        if cbar_obs and _has_sims(_ug):  # no sims: no color to pick, no warning
             try:
                 z = np.ma.asanyarray(cbar_obs(_ug))
-                z = np.unique(z[~z.mask])
-                if not z.size:  # no sims here: nothing to draw, nothing to warn about
-                    continue
-                z = z.item()
+                z = np.unique(z[~z.mask]).item()
             except ValueError:
                 logger.warning("No unique z-value from cbar_obs")
             else:
@@ -162,6 +193,7 @@ def report_1d(
     fig=None,
     **grid_kwds,
 ):
+    x_obs, y_obs = _as_obs(x_obs), _as_obs(y_obs)
     # DEL cycler=None hack while cycler not implemented
     dims = dict(zip(REPORT_1D_DIMS, [y_titles, x_titles, None, cbar_obs]))
     # TODO x/y order, cbar
@@ -193,8 +225,8 @@ def report_1d(
         axes_func(ug[ij], plot_iter, obs, plotting_func, plot_kwds, ax)
         if ug.shape[2] > 1:
             ax.legend()  # TODO cycler
-        if not ax.lines:
-            ax.axis("off")
+        # axes stay on even without data, keeping the edge labels and ticks
+        if not _has_sims(ug[ij]):
             if grid_kwds["cbar_mode"] == "each":
                 ax.cax.set_visible(False)  # no data, no colorbar
         elif obs:
@@ -247,6 +279,13 @@ def grid_from_obs(obs, u):
         return UniformGrid.from_points(uniq, scale).extent
     except ValueError:
         return (-0.5, len(vals) - 0.5)
+
+
+def _as_obs(obs):
+    """Strings among `obs` (registered names, dpath paths) as Measures, since they are
+    evaluated on sims; anything else as is (a Function may well take the sims array)."""
+    as_obs = np.frompyfunc(lambda o: Measure.get(o) if isinstance(o, str) else o, 1, 1)
+    return as_obs(obs)
 
 
 def _prepare_uids_grid(ug, dims, reserve=()):
@@ -405,10 +444,10 @@ def report_2d(
     **grid_kwds,
 ):
     # 2d because obs is laid out over the grid: (rows, cols), either one broadcast
-    obs = np.atleast_2d(Function.get_array(obs))
+    obs = np.atleast_2d(_as_obs(obs))
     # TODO support array of...
-    x_obs = Function.get(x_obs)
-    y_obs = Function.get(y_obs)
+    x_obs = _as_obs(x_obs)
+    y_obs = _as_obs(y_obs)
 
     # cbar positioning defaults: one bar per distinct obs
     rows, cols = obs.shape[:2]
@@ -487,11 +526,14 @@ def sm_from_obs(obs, us=None):
     colorbar needs. Never touches `obs`: the caller owns where they are stored."""
     # copy: ScalarMappable(norm=my_norm).norm is my_norm, and an obs must not be
     # scaled by the figures that plot it (see autoscale_norms)
+    uniq = None if us is None else uniq_flat_mask(obs(us))
+    categorical = uniq is not None and uniq.size and not is_numeric(uniq)
+    if categorical or isinstance(getattr(obs, "cmap", None), dict):
+        return _categorical_sm(obs, uniq)
     norm = copy(getattr(obs, "norm", None)) or colors.Normalize()
     cmap = copy(plt.get_cmap(getattr(obs, "cmap", None)))
     cbar_kwds = {}
     if us is not None:
-        uniq = uniq_flat_mask(obs(us))
         if getattr(obs, "digitize", uniq.size < MAX_DIGITIZED):
             cmap = cmap.resampled(uniq.size)
             # one band per value, one tick at its center; the bands are equally
@@ -516,11 +558,47 @@ def sm_from_obs(obs, us=None):
     return cm.ScalarMappable(norm, cmap), cbar_kwds
 
 
+class CategoricalMappable(cm.ScalarMappable):
+    """A ScalarMappable over categories, each the color at its position in
+    `categories`: `to_rgba` takes the categories themselves (or their positions)."""
+
+    def __init__(self, categories, cmap):
+        self.categories = list(categories)
+        n = len(self.categories)
+        super().__init__(colors.BoundaryNorm(np.arange(n + 1) - 0.5, n), cmap)
+
+    def to_rgba(self, x, *args, **kwds):
+        if np.asarray(x).dtype.kind not in "biuf":
+            x = np.vectorize(self.categories.index, otypes=[int])(x)
+        return super().to_rgba(x, *args, **kwds)
+
+
+def _categorical_sm(obs, uniq=None):
+    """`sm_from_obs` for non-numeric values (or a `cmap` dict {value: color}, whose
+    order is the categories'), one band per category, ticked with its `val_labels`."""
+    cmap = getattr(obs, "cmap", None)
+    if isinstance(cmap, dict):
+        cats = [c for c in cmap if uniq is None or c in uniq]
+        if unknown := set(() if uniq is None else uniq) - set(cmap):
+            raise ValueError(f"{obs!r}: no color in its cmap for {sorted(unknown)}")
+        cmap = colors.ListedColormap([cmap[c] for c in cats])
+    else:
+        cats = list(uniq)
+        cmap = plt.get_cmap(cmap).resampled(len(cats))
+    texts = [t if (t := obs.val_text(c)) is not None else str(c) for c in cats]
+    cbar_kwds = {"ticks": range(len(cats)), "format": ticker.FixedFormatter(texts)}
+    return CategoricalMappable(cats, cmap), cbar_kwds
+
+
 def _cbar_obs_grid(cbar_obs, ug, grid_kwds):
     """A copy of `cbar_obs` per tile, its `sm` scaled over the tiles sharing its
     colorbar: the whole grid, the row or column an edge bar serves, or the tile."""
-    agg = {"single": (0, 1), "each": ()}.get(grid_kwds["cbar_mode"])
-    if agg is None:  # edge: one bar per row, or per column
+    mode = grid_kwds["cbar_mode"]
+    if mode in {None, "single"}:  # None: colors only, no bar
+        agg = (0, 1)
+    elif mode == "each":
+        agg = ()
+    else:  # edge: one bar per row, or per column
         agg = (1,) if grid_kwds["cbar_location"] in {"left", "right"} else (0,)
     obs_grid, done = np.empty(ug.shape[:2], object), {}
     for ij in np.ndindex(*obs_grid.shape):
