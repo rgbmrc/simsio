@@ -177,12 +177,25 @@ usually carry the same marker.
   inside the tile draws one line per x value: `transpose_grid` pins the reserved (x)
   dim last, while `ax.plot` draws columns, so the tile block `(other, x)` is read the
   wrong way round. Without a dim-named x (e.g. `trunc_cut` over a `tc_step` grid) the
-  lines come out right. Workaround: claim the other dim with `cbar_obs` (one call per
-  line). Fix: put the reserved dims of report_1d first among the tile dims.
-- 💡 (tentative) a tuple of observables overlaid in one tile (the cycler axis), a list
-  spread over the tiles: e.g. a value and its raw counterpart with `plot_kwds`
-  `mfc="none"`, with no custom `plotting_func`. Risky: nested lists/tuples already mean
-  grid axes to `_prepare_arrays`, and `_dim_names` walks ragged ones.
+  lines come out right. Workaround: claim the other dim with `style_obs` or `cbar_obs`
+  (one call per line). Fix: put the reserved dims of report_1d first among the tile dims.
+- 💡 (tentative) a tuple of observables overlaid in one tile, a list spread over the
+  tiles: e.g. a value and its raw counterpart with `plot_kwds` `mfc="none"`, with no
+  custom `plotting_func`. Overlaying exists already, by nesting `y_obs` 3 deep: the
+  obs land on the style slot, one call each, labelled by the obs, but unstyled and
+  incompatible with `style_obs` (raises). Risky: nested lists/tuples already mean grid
+  axes to `_prepare_arrays`, and `_dim_names` walks ragged ones.
+- 💡 legend slot in `AxesGrid`, as the colorbar's: `legend_mode` None/"single"/"edge",
+  `legend_location`, `legend_pad`; a blank axes per grid/row/column in the divider,
+  sized by a fit pass like `fit_cbar_pad`, filled by `AxesGrid.legend` (called again
+  after post-processing to refill it, refitting the figure size). "edge" for value
+  sets that differ per row, e.g. `style_obs=g` with the lattices of each mass. Must
+  stack with, or avoid the side of, a colorbar. For now `AxesGrid.legend` only places
+  it on a tile or the figure (outside placement unaccounted, as the titles).
+- 🐛 a title slot given an `align`ed position dim (e.g. `"tc_step"`, as positional
+  fallback too) crashes `grid_titles` (`truth value of an array ... ambiguous` at
+  `title_func(...) if u`): probably the dim name resolves to a non-Measure, so the uids are
+  not flattened per row/column.
 - 🐛 `report_1d(..., y_titles=None)` raises `x and y must have same first dimension`
   from `plot_1d_data` when `x_obs` is *stacked*, as `filters.dev_obs` returns it:
   dropping the row dimension leaves `_prepare_arrays` broadcasting `x_obs` against a
@@ -232,8 +245,6 @@ usually carry the same marker.
   inner loop. `x_obs`/`y_obs` are still not *slots* — they are the complementary
   `reserve` of `transpose_grid`, withheld from the slots and trailing them — so the
   fold-together has to thread both.
-- 🚧 `report_1d` accepts a `cycler` grid dimension but it is not implemented
-  (`# DEL cycler=None hack while cycler not implemented`).
 - 🚧 `grid_from_obs` is a sketch raising `NotImplementedError`; would give
   `report_2d` real (non-index) image extents. Note `imshow` cannot handle
   non-linear coords — needs `pcolormesh` for the general case.
