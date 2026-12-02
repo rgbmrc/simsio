@@ -72,6 +72,18 @@ def tile_overhangs(ax, whole=False):
     return overhangs(ax, *bars, whole=whole)
 
 
+def _has_data(ax):
+    """Whether `ax` draws any data: a finite point on a line (lines of masked or NaN
+    data, as an empty tile of a report gets, do not count), a collection or image."""
+    if ax.collections or ax.images:
+        return True
+    for line in ax.lines:
+        y = np.ma.masked_invalid(np.ma.asarray(line.get_ydata(), float))
+        if y.count():
+            return True
+    return False
+
+
 def has_offset(axis):
     fmt = axis.get_major_formatter()
     fmt.set_locs(axis.get_majorticklocs())  # as a draw would, but for free
@@ -310,6 +322,33 @@ class AxesGrid(axg.ImageGrid):
                     which="both", **{"label" + side: on or not self._share[n]}
                 )
                 axis.label.set_visible(at_edge[n] if mode == "L" else on)
+
+    def legend(self, where=None, **kwds):
+        """One legend for the whole grid, one entry per label, taken from the first
+        tile drawing it, in the tiles' order: a label missing from the first tiles goes
+        after the one it follows where it is drawn. `where`: an axes, a tile by (row,
+        col), "empty" (the first tile without data, e.g. no sims there), or None, the
+        figure."""
+        handles, order = {}, []
+        for ax in self.axes_all:
+            pos = -1
+            for h, l in zip(*ax.get_legend_handles_labels()):
+                if l not in handles:
+                    handles[l] = h
+                    order.insert(pos + 1, l)
+                pos = order.index(l)
+        handles = {l: handles[l] for l in order}
+        if where is None:
+            where = self.axes_all[0].get_figure(root=False)
+        elif isinstance(where, str):
+            if where != "empty":
+                raise ValueError(f"unknown legend place {where!r}")
+            where = next((ax for ax in self.axes_all if not _has_data(ax)), None)
+            if where is None:
+                raise ValueError("no tile without data to put the legend in")
+        elif isinstance(where, tuple):
+            where = self.axes_row[where[0]][where[1]]
+        return where.legend(handles.values(), handles.keys(), **kwds)
 
     def needs_pad_fit(self):
         """Whether anything can reach into the gaps between the tiles: tick labels,
