@@ -177,12 +177,33 @@ usually carry the same marker.
   inside the tile draws one line per x value: `transpose_grid` pins the reserved (x)
   dim last, while `ax.plot` draws columns, so the tile block `(other, x)` is read the
   wrong way round. Without a dim-named x (e.g. `trunc_cut` over a `tc_step` grid) the
-  lines come out right. Workaround: claim the other dim with `cbar_obs` (one call per
-  line). Fix: put the reserved dims of report_1d first among the tile dims.
-- 💡 (tentative) a tuple of observables overlaid in one tile (the cycler axis), a list
-  spread over the tiles: e.g. a value and its raw counterpart with `plot_kwds`
-  `mfc="none"`, with no custom `plotting_func`. Risky: nested lists/tuples already mean
-  grid axes to `_prepare_arrays`, and `_dim_names` walks ragged ones.
+  lines come out right. Workaround: claim the other dim with `style_obs` or `cbar_obs`
+  (one call per line). Fix: put the reserved dims of report_1d first among the tile dims.
+- 💡 (tentative) a tuple of observables overlaid in one tile, a list spread over the
+  tiles: e.g. a value and its raw counterpart with `plot_kwds` `mfc="none"`, with no
+  custom `plotting_func`. Overlaying exists already, by nesting `y_obs` 3 deep: the
+  obs land on the style slot, one call each, labelled by the obs, but unstyled and
+  incompatible with `style_obs` (raises). Risky: nested lists/tuples already mean grid
+  axes to `_prepare_arrays`, and `_dim_names` walks ragged ones.
+- ✅ grid legend outside the grid: `AxesGrid.legend(loc="outside <side> <align>")`
+  anchors a figure legend past everything the grid draws on that side (labels,
+  titles, colorbars) instead of reserving a divider slot, so no fit pass and no figure
+  resize; `report_1d(legend=...)` calls it last. A legend per row/tile goes inside the
+  tiles instead (`where`).
+- 🩹 that legend lies outside the figure canvas, like the row/column titles, so only a
+  tight bbox (inline backend, `savefig.bbox: tight`) shows it whole; a GUI window or a
+  plain `savefig` cuts it. Fix if ever needed: widen that subplotpars margin and grow
+  the figure by the legend's extent (the divider reads the subplotpars live). Its
+  anchor is fixed at the call, so it goes stale if the decorations on that side change
+  afterwards (re-call it, or recompute at draw time in a `Legend` subclass).
+- 🩹 `report_1d`/`report_2d` name the figure after the grid and the obs, and
+  `plt.figure(name)` returns an open figure of that name as is: two reports of the
+  same obs in one cell (or a script, outside the inline backend that closes figures
+  per cell) draw a second grid over the first.
+- 🐛 a title slot given an `align`ed position dim (e.g. `"tc_step"`, as positional
+  fallback too) crashes `grid_titles` (`truth value of an array ... ambiguous` at
+  `title_func(...) if u`): probably the dim name resolves to a non-Measure, so the uids are
+  not flattened per row/column.
 - 🐛 `report_1d(..., y_titles=None)` raises `x and y must have same first dimension`
   from `plot_1d_data` when `x_obs` is *stacked*, as `filters.dev_obs` returns it:
   dropping the row dimension leaves `_prepare_arrays` broadcasting `x_obs` against a
@@ -232,8 +253,6 @@ usually carry the same marker.
   inner loop. `x_obs`/`y_obs` are still not *slots* — they are the complementary
   `reserve` of `transpose_grid`, withheld from the slots and trailing them — so the
   fold-together has to thread both.
-- 🚧 `report_1d` accepts a `cycler` grid dimension but it is not implemented
-  (`# DEL cycler=None hack while cycler not implemented`).
 - 🚧 `grid_from_obs` is a sketch raising `NotImplementedError`; would give
   `report_2d` real (non-index) image extents. Note `imshow` cannot handle
   non-linear coords — needs `pcolormesh` for the general case.

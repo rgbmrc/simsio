@@ -46,7 +46,7 @@ AXES_PAD = 0.1
 CBAR_SIZE = 0.1
 MAX_DIGITIZED = 12
 
-REPORT_1D_DIMS = ["row", "col", "cycler", "cmap"]
+REPORT_1D_DIMS = ["row", "col", "style", "cmap"]
 REPORT_2D_DIMS = ["row", "col"]
 
 
@@ -138,7 +138,33 @@ def _has_sims(us):
     return any(isinstance(s, Simulation) for s in np.ma.asanyarray(us).compressed())
 
 
-def axes_1d(ug, it, cbar_obs=None, plotting_func=None, plot_kwds=None, ax=None):
+def _unique_value(obs, us, what):
+    """The one value `obs` takes over the sims `us`, None (warned) if not unique.
+    No sims: None, no warning."""
+    if not _has_sims(us):
+        return None
+    try:
+        z = np.ma.asanyarray(obs(us))
+        return np.unique(z[~z.mask]).item()
+    except ValueError:
+        logger.warning(f"No unique value from {what}")
+        return None
+
+
+def _style(style_obs, z, k):
+    """Plot props of the `k`-th line along the style slot, `style_obs` being `z` on its
+    sims: looked up by `z` in a dict `style`, else the `k`-th entry of the Cycler
+    `style` (rc prop_cycle by default), the same in every tile."""
+    style = getattr(style_obs, "style", None)
+    if isinstance(style, dict):
+        return dict(style.get(z, {}))
+    styles = list(style if style is not None else rcParams["axes.prop_cycle"])
+    return dict(styles[k % len(styles)])
+
+
+def axes_1d(
+    ug, it, cbar_obs=None, plotting_func=None, plot_kwds=None, ax=None, style_obs=None
+):
     plotting_func = plotting_func or plot_1d_data
     if cbar_obs:
         ax.sm = cbar_obs.sm
@@ -149,22 +175,25 @@ def axes_1d(ug, it, cbar_obs=None, plotting_func=None, plot_kwds=None, ax=None):
             # no "off", there might be other obs in same axes
             continue
         _ug = ug[it.multi_index]
-        _plot_kwds = plot_kwds.copy()
-        # the cbar_obs only colors: what is drawn must not depend on it
-        if cbar_obs and _has_sims(_ug):  # no sims: no color to pick, no warning
-            try:
-                z = np.ma.asanyarray(cbar_obs(_ug))
-                z = np.unique(z[~z.mask]).item()
-            except ValueError:
-                logger.warning("No unique z-value from cbar_obs")
-            else:
-                _plot_kwds["color"] = cbar_obs.sm.to_rgba(z)
-        _plot_kwds["label"] = y_obs
+        # style_obs and cbar_obs only dress the line: what is drawn must not depend
+        # on them; plot_kwds has the last word
+        _plot_kwds = {"label": y_obs}
+        if style_obs:
+            z = _unique_value(style_obs, _ug, "style_obs")
+            _plot_kwds |= _style(style_obs, z, it.multi_index[0])
+            # no sims, or no single value: no entry to put in the legend
+            _plot_kwds["label"] = "_nolegend_" if z is None else style_obs.string(val=z)
+        if cbar_obs and (z := _unique_value(cbar_obs, _ug, "cbar_obs")) is not None:
+            _plot_kwds["color"] = cbar_obs.sm.to_rgba(z)
+        _plot_kwds |= plot_kwds
         if x_obs:
             ax.set_xscale(getattr(x_obs, "scale", "linear"))
             ax.set_xlabel(x_obs)
         ax.set_yscale(getattr(y_obs, "scale", "linear"))
         ax.set_ylabel(y_obs)
+        # restarted on each call: column j gets entry j in every tile
+        if (cyc := getattr(y_obs, "cycler", None)) is not None:
+            ax.set_prop_cycle(cyc)
         # plotting function gets the final say on the axes
         plotting_func(x_obs, y_obs, _ug, ax=ax, **_plot_kwds)
 
@@ -184,24 +213,35 @@ def report_1d(
     y_titles=...,
     x_titles=...,
     *,
+    style_obs=None,
     plotting_func=None,
     axes_func=None,
     tile_size=None,
     plot_kwds=None,
     label_side=None,
     title_side=None,
+    legend=None,
     fig=None,
     **grid_kwds,
 ):
     """`y_obs` against `x_obs` over the uid grid `ug`, one tile per (row, col).
 
-    The slots `REPORT_1D_DIMS` (row, col, cycler, cmap) are fed by `y_titles`,
-    `x_titles`, (none yet), `cbar_obs`: a Measure naming a grid dim claims it (named
+    The slots `REPORT_1D_DIMS` (row, col, style, cmap) are fed by `y_titles`,
+    `x_titles`, `style_obs`, `cbar_obs`: a Measure naming a grid dim claims it (named
     ones first), `...` the next unclaimed dim in grid order, None skips the slot. Dims
     left over are drawn inside each tile (a 2-D x/y plots one line per column). An
     `x_obs`/`y_obs` naming a grid dim reserves it: it varies along the plot and no
     slot may claim it (ValueError). Nesting `ug` in lists, or `x_obs`/`y_obs` (then
     broadcast), adds dims explicitly.
+
+    The style and cmap slots draw one line each, the style one labelled by the value
+    of `style_obs` on its sims and styled by its `style` attr: a dict {value: plot
+    props}, or a Cycler (any sequence of plot props, rc prop_cycle by default) whose
+    k-th entry goes to the k-th line along the slot. `cbar_obs` colors it, over the
+    style; `plot_kwds` override both. Beneath all of them, the columns of a 2-D y
+    take the entries of `y_obs.cycler` (a prop cycle) in order. An `x_obs`/`y_obs` array over the style slot
+    clashes with `style_obs` (ValueError). `legend`, True or a dict of its kwds, adds
+    `AxesGrid.legend` last; call that again after adding lines to the tiles.
 
     Titles read `label=value` and sit top/left, on the opposite edge if a colorbar is
     there; labels go opposite the titles (`_sides`). `grid_kwds` go to `AxesGrid`; its
@@ -209,11 +249,13 @@ def report_1d(
     `AxesGrid.fit_axes_pad`, a zero pad turns the fit off).
     """
     x_obs, y_obs = _as_obs(x_obs), _as_obs(y_obs)
-    # DEL cycler=None hack while cycler not implemented
-    dims = dict(zip(REPORT_1D_DIMS, [y_titles, x_titles, None, cbar_obs]))
+    if style_obs is not None and any(np.shape(o)[2:3] > (1,) for o in (x_obs, y_obs)):
+        raise ValueError("x_obs/y_obs nested over the style slot, claimed by style_obs")
+    dims = dict(zip(REPORT_1D_DIMS, [y_titles, x_titles, style_obs, cbar_obs]))
     # TODO x/y order, cbar
     xg, br_arrays, titles = _report_dims(ug, dims, [x_obs, y_obs], [x_obs, y_obs])
-    ug, cbar_obs = br_arrays[0], titles[3]  # cbar_obs may have been a grid dim (...)
+    # either may have been a grid dim (...)
+    ug, style_obs, cbar_obs = br_arrays[0], titles[2], titles[3]
     _prepare_grid_kwds(grid_kwds, cbar_mode="single" if cbar_obs else None)
     fig, grid, sides = _report_grid(
         xg,
@@ -237,9 +279,9 @@ def report_1d(
     for ax, _ in zip(grid, grid_iter):
         ij = grid_iter.multi_index
         obs = cbar_obs[ij] if cbar_obs is not None else None
-        axes_func(ug[ij], plot_iter, obs, plotting_func, plot_kwds, ax)
-        if ug.shape[2] > 1:
-            ax.legend()  # TODO cycler
+        axes_func(
+            ug[ij], plot_iter, obs, plotting_func, plot_kwds, ax, style_obs=style_obs
+        )
         # axes stay on even without data, keeping the edge labels and ticks
         if not _has_sims(ug[ij]):
             if grid_kwds["cbar_mode"] == "each":
@@ -247,6 +289,8 @@ def report_1d(
         elif obs:
             add_cbar(ax, obs.sm, obs)
     _report_titles(fig, grid, ug, titles, sides, tile_size)
+    if legend:
+        grid.legend(**({} if legend is True else legend))
     return fig, grid
 
 
