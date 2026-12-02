@@ -191,6 +191,9 @@ def axes_1d(
             ax.set_xlabel(x_obs)
         ax.set_yscale(getattr(y_obs, "scale", "linear"))
         ax.set_ylabel(y_obs)
+        # restarted on each call: column j gets entry j in every tile
+        if (cyc := getattr(y_obs, "cycler", None)) is not None:
+            ax.set_prop_cycle(cyc)
         # plotting function gets the final say on the axes
         plotting_func(x_obs, y_obs, _ug, ax=ax, **_plot_kwds)
 
@@ -234,7 +237,8 @@ def report_1d(
     of `style_obs` on its sims and styled by its `style` attr: a dict {value: plot
     props}, or a Cycler (any sequence of plot props, rc prop_cycle by default) whose
     k-th entry goes to the k-th line along the slot. `cbar_obs` colors it, over the
-    style; `plot_kwds` override both. An `x_obs`/`y_obs` array over the style slot
+    style; `plot_kwds` override both. Beneath all of them, the columns of a 2-D y
+    take the entries of `y_obs.cycler` (a prop cycle) in order. An `x_obs`/`y_obs` array over the style slot
     clashes with `style_obs` (ValueError). No legend: see `AxesGrid.legend`.
 
     Titles read `label=value` and sit top/left, on the opposite edge if a colorbar is
