@@ -220,6 +220,7 @@ def report_1d(
     plot_kwds=None,
     label_side=None,
     title_side=None,
+    legend=None,
     fig=None,
     **grid_kwds,
 ):
@@ -239,7 +240,8 @@ def report_1d(
     k-th entry goes to the k-th line along the slot. `cbar_obs` colors it, over the
     style; `plot_kwds` override both. Beneath all of them, the columns of a 2-D y
     take the entries of `y_obs.cycler` (a prop cycle) in order. An `x_obs`/`y_obs` array over the style slot
-    clashes with `style_obs` (ValueError). No legend: see `AxesGrid.legend`.
+    clashes with `style_obs` (ValueError). `legend`, True or a dict of its kwds, adds
+    `AxesGrid.legend` last; call that again after adding lines to the tiles.
 
     Titles read `label=value` and sit top/left, on the opposite edge if a colorbar is
     there; labels go opposite the titles (`_sides`). `grid_kwds` go to `AxesGrid`; its
@@ -287,6 +289,8 @@ def report_1d(
         elif obs:
             add_cbar(ax, obs.sm, obs)
     _report_titles(fig, grid, ug, titles, sides, tile_size)
+    if legend:
+        grid.legend(**({} if legend is True else legend))
     return fig, grid
 
 

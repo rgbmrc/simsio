@@ -185,13 +185,21 @@ usually carry the same marker.
   obs land on the style slot, one call each, labelled by the obs, but unstyled and
   incompatible with `style_obs` (raises). Risky: nested lists/tuples already mean grid
   axes to `_prepare_arrays`, and `_dim_names` walks ragged ones.
-- 💡 legend slot in `AxesGrid`, as the colorbar's: `legend_mode` None/"single"/"edge",
-  `legend_location`, `legend_pad`; a blank axes per grid/row/column in the divider,
-  sized by a fit pass like `fit_cbar_pad`, filled by `AxesGrid.legend` (called again
-  after post-processing to refill it, refitting the figure size). "edge" for value
-  sets that differ per row, e.g. `style_obs=g` with the lattices of each mass. Must
-  stack with, or avoid the side of, a colorbar. For now `AxesGrid.legend` only places
-  it on a tile or the figure (outside placement unaccounted, as the titles).
+- ✅ grid legend outside the grid: `AxesGrid.legend(loc="outside <side> <align>")`
+  anchors a figure legend past everything the grid draws on that side (labels,
+  titles, colorbars) instead of reserving a divider slot, so no fit pass and no figure
+  resize; `report_1d(legend=...)` calls it last. A legend per row/tile goes inside the
+  tiles instead (`where`).
+- 🩹 that legend lies outside the figure canvas, like the row/column titles, so only a
+  tight bbox (inline backend, `savefig.bbox: tight`) shows it whole; a GUI window or a
+  plain `savefig` cuts it. Fix if ever needed: widen that subplotpars margin and grow
+  the figure by the legend's extent (the divider reads the subplotpars live). Its
+  anchor is fixed at the call, so it goes stale if the decorations on that side change
+  afterwards (re-call it, or recompute at draw time in a `Legend` subclass).
+- 🩹 `report_1d`/`report_2d` name the figure after the grid and the obs, and
+  `plt.figure(name)` returns an open figure of that name as is: two reports of the
+  same obs in one cell (or a script, outside the inline backend that closes figures
+  per cell) draw a second grid over the first.
 - 🐛 a title slot given an `align`ed position dim (e.g. `"tc_step"`, as positional
   fallback too) crashes `grid_titles` (`truth value of an array ... ambiguous` at
   `title_func(...) if u`): probably the dim name resolves to a non-Measure, so the uids are
