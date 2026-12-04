@@ -405,7 +405,16 @@ class Function:
     def from_path(cls, path, **kwds):
         kwds.setdefault("name", path)
         default = kwds.get("default", _DEFAULT_SENTINEL)
-        func = partial(dpath.get, glob=path, default=default)
+
+        def func(sim):
+            # dpath globs by enumerating keys, and a simulation only enumerates those
+            # already loaded (par/meta): touching the first segment triggers the load
+            try:
+                sim[path.split("/")[0]]
+            except KeyError:  # absent, or a glob: dpath decides
+                pass
+            return dpath.get(sim, path, default=default)
+
         return cls(func, **kwds)
 
     @classmethod

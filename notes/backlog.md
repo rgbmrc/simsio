@@ -124,13 +124,6 @@ usually carry the same marker.
   old cached values (on disk and `sims_from_xarray` sims alike) until
   `purge_caches()`. A naive fix purges on every `Measure.get("res/...")` (fresh
   partial each call), so decide what counts as a redefinition first.
-- 🐛 `Measure.from_path`/`Function.get` resolve with `dpath.get`, which globs by
-  *enumeration* over the simulation mapping — and a `Cache` only enumerates keys
-  already loaded. So `Measure.get("res/e0")` misses on a freshly opened simulation
-  and only works once something has touched `sim["res"]`; `par` paths work merely
-  because `__init__` loads it eagerly. `from_path` should load the first segment
-  before delegating to dpath. Compounded by the `Measure` repr-cache above, which
-  makes the cold miss stick for the rest of the session.
 - ✅ a storage key containing "/" is unreachable through dpath (it splits the glob on
   the separator and never considers a literal key holding one), and nested content
   silently wins when both exist — which is why `Simulation.link` requires an asset
