@@ -251,6 +251,7 @@ usually carry the same marker.
   non-linear coords — needs `pcolormesh` for the general case.
   Meanwhile `_set_index_ticks` borrows the obs's scale + `axis_kwds` locator and
   formatter from a hidden axes and interpolates the ticks into index space.
+  Fully masked rows/columns (grid union over tiles) are left unticked.
 - 🩹 `axis_kwds` holding a `Locator`/`Formatter` *instance* shares it across every
   tile `plot_1d_data` applies it to, and mpl rebinds `locator.axis` on each
   `set_major_locator`: tiles with unshared, different limits all tick from the last

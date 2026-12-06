@@ -869,8 +869,12 @@ def annotate_image_axis(axis: mpl.axis.Axis, obs: None | Function, u: str):
     vals = np.ma.asanyarray(obs(u))  # ensure has mask attribute
     if axis.axis_name == "x":
         vals = vals.swapaxes(0, 1)
-    try:
-        vals = [np.unique(vs[~vs.mask]).item() for vs in vals]
+    try:  # a row/column that is fully masked has no value: left unticked
+        uniq = [np.unique(vs[~vs.mask]) for vs in vals]
+        if any(len(u) > 1 for u in uniq):
+            raise ValueError
+        idx = [i for i, u in enumerate(uniq) if len(u)]
+        vals = [uniq[i].item() for i in idx]
     except ValueError:
         logger.warning(f"Could not set image {axis.axis_name}-ticks")
     else:
@@ -878,13 +882,13 @@ def annotate_image_axis(axis: mpl.axis.Axis, obs: None | Function, u: str):
         try:
             vals = np.asarray(vals, dtype=float)
         except (TypeError, ValueError):
-            axis.set_ticks(np.arange(len(vals)))
+            axis.set_ticks(idx)
             axis.set_ticklabels([f"${v}$" for v in vals])
         else:
-            _set_index_ticks(axis, vals, obs)
+            _set_index_ticks(axis, vals, obs, np.asarray(idx))
 
 
-def _set_index_ticks(axis: mpl.axis.Axis, vals, obs):
+def _set_index_ticks(axis: mpl.axis.Axis, vals, obs, idx=None):
     """Tick an image index axis as a plain axis spanning `vals` would be ticked.
 
     The image is drawn in index space (imshow cannot do non-linear coords), so the
@@ -899,6 +903,9 @@ def _set_index_ticks(axis: mpl.axis.Axis, vals, obs):
     `vals` get ticks bunched where the data are sparse, as the locator sizes its
     ticks for an affine axis, and labels may overlap. Pick a scale in which they are
     even, or tick indices (`MaxNLocator(integer=True)`) labelled by `vals` instead.
+
+    `idx` are the image indices of `vals` (default all): rows without a value, e.g.
+    fully masked, are skipped and, if interior, interpolated across.
     """
     name = axis.axis_name
     w, h = axis.axes.bbox.size / axis.figure.dpi
@@ -906,7 +913,7 @@ def _set_index_ticks(axis: mpl.axis.Axis, vals, obs):
     getattr(tmp, f"set_{name}scale")(getattr(obs, "scale", "linear"))
     tmp_axis = getattr(tmp, f"{name}axis")
     apply_obs_props(tmp_axis, obs, "axis_kwds")
-    idx = np.arange(len(vals))
+    idx = np.arange(len(vals)) if idx is None else idx
     ticks, pos = vals, idx
     if len(vals) > 1:
         getattr(tmp, f"set_{name}lim")(vals.min(), vals.max())
