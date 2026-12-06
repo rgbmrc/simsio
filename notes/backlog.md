@@ -252,6 +252,11 @@ usually carry the same marker.
   Meanwhile `_set_index_ticks` borrows the obs's scale + `axis_kwds` locator and
   formatter from a hidden axes and interpolates the ticks into index space.
   Fully masked rows/columns (grid union over tiles) are left unticked.
+- 💡 `digitize` (one cmap band per value, ticks at the values) only works through
+  `sm_from_obs`, i.e. for `report_1d`'s `cbar_obs`; `report_2d` images with the plain
+  `obs.cmap`/`norm` and ignores it. Support would resample the cmap and set the bar's
+  ticks from the unique values pooled over the tiles each bar serves, e.g. in
+  `autoscale_norms`.
 - 🩹 `axis_kwds` holding a `Locator`/`Formatter` *instance* shares it across every
   tile `plot_1d_data` applies it to, and mpl rebinds `locator.axis` on each
   `set_major_locator`: tiles with unshared, different limits all tick from the last
