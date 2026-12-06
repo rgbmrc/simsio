@@ -564,6 +564,7 @@ def report_2d(
         axes_func(br_ug[it.multi_index], o, x_obs, y_obs, plotting_func, plot_kwds, ax)
         if (cbar := getattr(getattr(ax, "cax", None), "cbar", None)) and not label_cbar:
             cbar.set_label("")
+    _annotate_shared_axes(grid, br_ug, x_obs, y_obs)
     grid.obs = obs
     _report_titles(
         fig,
@@ -576,6 +577,23 @@ def report_2d(
         (label_cbar or edge_x, label_cbar or edge_y),
     )
     return fig, grid
+
+
+def _annotate_shared_axes(grid, ug, x_obs, y_obs):
+    """Tick each image axis shared by several tiles once, from the values of all of
+    them: tick positions are shared, so what the last tile set would else win, and a
+    row/column it has masked (a grid union over tiles) would lose its tick everywhere.
+    Rows and columns mean the same value in every tile, the grid being one array."""
+    tiles = {ax: ij for ij, ax in np.ndenumerate(np.array(grid.axes_row, object))}
+    for name, obs in (("x", x_obs), ("y", y_obs)):
+        done = set()
+        for ax in tiles:
+            sibs = getattr(ax, f"get_shared_{name}_axes")().get_siblings(ax)
+            if ax in done or len(sibs) < 2:
+                continue
+            done.update(sibs)
+            idx = tuple(zip(*(tiles[a] for a in sibs if a in tiles)))
+            annotate_image_axis(getattr(ax, f"{name}axis"), Function.get(obs), ug[idx])
 
 
 def uniq_flat_mask(dat):
@@ -866,11 +884,10 @@ def annotate_image_axis(axis: mpl.axis.Axis, obs: None | Function, u: str):
     if not obs:
         return
     axis.set_label_text(obs)
-    vals = np.ma.asanyarray(obs(u))  # ensure has mask attribute
-    if axis.axis_name == "x":
-        vals = vals.swapaxes(0, 1)
+    # u: (..., rows, cols); leading dims (tiles sharing the axis) pool their values
+    vals = np.moveaxis(np.ma.asanyarray(obs(u)), -1 if axis.axis_name == "x" else -2, 0)
     try:  # a row/column that is fully masked has no value: left unticked
-        uniq = [np.unique(vs[~vs.mask]) for vs in vals]
+        uniq = [np.unique(np.ma.compressed(vs)) for vs in vals]
         if any(len(u) > 1 for u in uniq):
             raise ValueError
         idx = [i for i, u in enumerate(uniq) if len(u)]
