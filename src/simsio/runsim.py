@@ -13,6 +13,7 @@ from ctypes.util import find_library
 import numpy as np
 
 from simsio import rc
+from simsio.configs import as_batch
 from simsio.simulations import Simulation, default_sim_class
 from simsio.utils import get_module_attr
 
@@ -93,6 +94,7 @@ def run_sim(sim_class=None, **sim_kwargs):
         help="write assets stashed with extra=True (skipped otherwise, never deleted)",
     )
     args = parser.parse_args(args=sys.argv[1:delim])
+    args.batch = as_batch(args.batch)  # None passes through
     set_num_threads(args.ncores)
     if sim_class is None:
         sim_class = default_sim_class()

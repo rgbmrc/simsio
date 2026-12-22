@@ -88,9 +88,14 @@ def path_to_batch(path):
     """Batch of the config at `path` (relative to the cwd); ValueError if the path is
     outside the configs directory.
     """
-    # lexical, not resolve(): the configs directory may be, or contain, symlinks
-    path, root = (Path(os.path.abspath(p)) for p in (path, get_cfg_dir()))
-    return str(path.relative_to(root).with_suffix(""))
+    root = get_cfg_dir()
+    # lexical first: the configs directory may contain symlinks leading out of it;
+    # resolved as a fallback, for a path reaching it through a symlink
+    try:
+        rel = Path(os.path.abspath(path)).relative_to(os.path.abspath(root))
+    except ValueError:
+        rel = Path(path).resolve().relative_to(root.resolve())
+    return str(rel.with_suffix(""))
 
 
 def as_batch(batch):
@@ -285,8 +290,8 @@ def cfg_gen(template, params, glob=None):
         # hold exclusive lock across load and dump
         with cfg_lock(path) as f, cfg_update(f) as configs:
             header = configs[rc["configs"]["header_tag"]]
-            template = Template(header[template])
-            uids = generated[path.stem] = set()
+            tpl = Template(header[template])
+            uids = generated[path_to_batch(path)] = set()
             try:
                 keys = params.keys()
                 vals = params.values()
@@ -295,7 +300,7 @@ def cfg_gen(template, params, glob=None):
             else:
                 params = [dict(zip(keys, vs)) for vs in product(*vals)]
             for prev, ps in enumerate(params):
-                yml = template.substitute(ps, enum=prev + 1, prev=prev)
+                yml = tpl.substitute(ps, enum=prev + 1, prev=prev)
                 c = yamlrt.load(yml)
                 configs |= c
                 uids |= set(c)
