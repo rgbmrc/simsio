@@ -16,6 +16,13 @@ The long-term goal is a polished library on PyPI. The short-term constraint is t
 author's time. When those conflict, the constraint wins — but record the debt in
 `notes/backlog.md`.
 
+## Terminology
+
+- **config**: a YAML file under `[configs] directory` holding the input parameters of simulations. Each of its top-level keys, the header tag aside, is the **config entry** of one simulation.
+- **batch**: a set of simulations, here those of a config. It is identified by the path of the config relative to the configs directory, without `.yaml` (`statics/gaps`); a glob selects several.
+
+Say "batch" for the set of simulations and "config" for the file holding their parameters.
+
 ## Maturity tiers
 
 Treat these differently:
@@ -65,7 +72,7 @@ not "simplify" them away:
   registry, i.e. `meta`). No write-on-link, so a crash leaves no registration without a file.
 - **No locking**, because `from_config` already renames the config key to `<uuid>~R`
   under an `fcntl` lock — one writer per uid — and readonly opens never write.
-  A run without a group (`run_sim` with no `-g`, i.e. writable `Simulation(uuid)` from
+  A config-less run (`run_sim` with no `-b`, i.e. writable `Simulation(uuid)` from
   its stored par) skips that rename: there one writer per uid is the launcher's job
   (e.g. one slurm array task per uid). A writable `Simulation` takes `uid=None` (new)
   or a UUID with a stored par or a `cfg`, and raises before writing anything otherwise.

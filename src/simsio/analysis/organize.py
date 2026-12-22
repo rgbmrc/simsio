@@ -59,11 +59,11 @@ def uids_grid(sims, keys) -> xr.DataArray:
     keys = [*map(Measure.get, keys)]
     match sims:
         case str():
-            group = sims
+            batch = sims
         case SimsQuery():
-            group = sims.group_globs[0]
+            batch = sims.batch_globs[0]
         case _:
-            group = None
+            batch = None
     sims = np.fromiter(get_sims_iter(sims), object)  # does not iterate over sim dict
     sims = _discard_erroring(sims, keys)
     inds = np.empty((len(keys), len(sims)), dtype=np.intp)
@@ -90,7 +90,7 @@ def uids_grid(sims, keys) -> xr.DataArray:
     # https://github.com/pydata/xarray/issues/2292#issuecomment-2341989713
     # coords = {k.name: v for k, v in uniq.items()}
     # coords |= {k: (k.name, v) for k, v in uniq.items()}
-    return xr.DataArray(grid, coords, tuple(k.name for k in keys), group)
+    return xr.DataArray(grid, coords, tuple(k.name for k in keys), batch)
 
 
 def _compact(a, p):

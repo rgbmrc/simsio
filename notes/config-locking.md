@@ -15,7 +15,7 @@ is missing. With it, each entry runs once, on both rename paths.
 
 ## How the claim is meant to work
 
-- `run_sim` starts `from_config(name, group)`. The config key (`n5`) is renamed to
+- `run_sim` starts `from_config(name, batch)`. The config key (`n5`) is renamed to
   `<uuid>~R` while the sim runs and to `<uuid>` on `close`.
 - With several launchers working through the same list of names (separate machines
   sharing the config over NFS), the rename is the claim. A second launcher no longer
@@ -70,7 +70,7 @@ stored its par, `x1` kept the literal `$n1` in its par.
 ## Fix
 
 In `simsio.configs`:
-- `cfg_claim(uid, new_uid, group, template)` locates the entry, then under one
+- `cfg_claim(uid, new_uid, batch, template)` locates the entry, then under one
   exclusive lock re-reads the file, raises `KeyError` if `uid` is gone, expands the
   entry, and renames it (and its `$uid` refs).
 - The rename itself is `_rename_uid(f, ...)`, shared by `cfg_claim` and
@@ -113,7 +113,7 @@ before each entry so that all $4$ start it together.
 Also checked after the fix:
 - entries claimed in dependency order get the UUIDs of the entries they refer to by
   `$name` in their pars;
-- a rerun of a UUID entry with `-g` renames to `~R` and back;
+- a rerun of a UUID entry with `-b` renames to `~R` and back;
 - a missing name and a UUID without a par both exit with code $1$;
 - readonly loads of all sims of an existing project are unchanged.
 

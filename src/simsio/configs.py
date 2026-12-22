@@ -22,13 +22,13 @@ from simsio.settings import rc
 
 __all__ = [
     "SimsQuery",
+    "batch_to_path",
     "cfg_claim",
     "cfg_gen",
     "cfg_glob",
     "cfg_lock",
     "cfg_update",
-    "group_to_path",
-    "path_to_group",
+    "path_to_batch",
 ]
 
 logger = logging.getLogger(__name__)
@@ -55,21 +55,20 @@ _config_path_history = deque(maxlen=100)
 
 
 def cfg_glob(pattern=None, cron=False):
-    """Returns the paths of config files matching a glob.
+    """Returns the config files of the batches matching a glob.
 
     Parameters
     ----------
-    group : str, optional
-        Glob pattern to match (extension excluded), by default '*
-    configs_dir : str, optional
-        Directory where to look for config files, by default CONFIGS_DIR
-    configs_ext : str, optional
-        Extension of config files, by default CONFIGS_EXT
+    pattern : str, optional
+        Batch glob (config path relative to the configs directory, without
+        extension), by default every batch
+    cron : bool, optional
+        Order chronologically, from the most recently used by this process
 
     Returns
     -------
-    list[Path]
-        Paths of matching config files, ordered chronologically, from the most recently used process
+    Iterable[Path]
+        Paths of the matching config files
 
     """
     pattern = (pattern or "**/*") + CFG_EXT
@@ -83,12 +82,12 @@ def cfg_glob(pattern=None, cron=False):
     return paths
 
 
-def path_to_group(p):
+def path_to_batch(p):
     return str(p.relative_to(get_cfg_dir()).with_suffix(""))
 
 
-def group_to_path(g):
-    return Path(get_cfg_dir(), g).with_suffix(CFG_EXT)
+def batch_to_path(b):
+    return Path(get_cfg_dir(), b).with_suffix(CFG_EXT)
 
 
 def _merge(dst, src):
@@ -114,10 +113,10 @@ def _expand(config, templates):
             _expand(v, templates)
 
 
-def cfg_load(uid, group=None, expand=True):
+def cfg_load(uid, batch=None, expand=True):
     if uid in reserved_uids():
         raise KeyError(f"Key {uid} is reserved")
-    for path in cfg_glob(group):
+    for path in cfg_glob(batch):
         cfgs = _cfg_read(path)
         if cfgs and uid in cfgs:
             break
@@ -136,11 +135,11 @@ def _cfg_entry(cfgs, uid, expand=True):
     return cfg
 
 
-def cfg_claim(uid, new_uid, group=None, template=None):
+def cfg_claim(uid, new_uid, batch=None, template=None):
     """`cfg_load` of `uid` and its rename to `new_uid`, under one exclusive lock: of
     concurrent claims of the same entry exactly one succeeds, the others raise KeyError.
     """
-    path, _ = cfg_load(uid, group, expand=False)  # locate it
+    path, _ = cfg_load(uid, batch, expand=False)  # locate it
     with cfg_lock(path) as f:
         cfgs = yamlsf.load(f)
         if not cfgs or uid not in cfgs:
@@ -241,10 +240,10 @@ def cfg_sort(glob, keys):
                 cfg.insert(0, tag, header)
 
 
-def cfg_pop(*uids, group=None):
+def cfg_pop(*uids, batch=None):
     cfgs_paths = defaultdict(set)
     for u in uids:  # TODO: use SimsQuery
-        p, _ = cfg_load(u, group, expand=False)
+        p, _ = cfg_load(u, batch, expand=False)
         cfgs_paths[p].add(u)
     for p, us in cfgs_paths.items():
         with cfg_lock(p) as f, cfg_update(f) as cfg:
@@ -289,13 +288,13 @@ def cfg_gen(template, params, glob=None):
 
 
 class SimsQuery:
-    def __init__(self, *group_globs, valid_uuid=True, select=None):
-        self.group_globs = group_globs or [None]
+    def __init__(self, *batch_globs, valid_uuid=True, select=None):
+        self.batch_globs = batch_globs or [None]
         self.valid_uuid = valid_uuid
         self.select = select
 
     @cached_property
-    def groups(self):
+    def batches(self):
         if self.valid_uuid:
             # hardcoded default for backward compatibility with old .simsiorc files
             # DEL when default rc file is deployed
@@ -308,14 +307,14 @@ class SimsQuery:
             select = lambda u: valid_uuid(u) and self.select(u)
         # keeps any config that maches a glob, even if no selected uids
         return {
-            path_to_group(p): [*filter(select, _cfg_read(p) or [])]
-            for glob in self.group_globs
+            path_to_batch(p): [*filter(select, _cfg_read(p) or [])]
+            for glob in self.batch_globs
             for p in cfg_glob(glob)
         }
 
     @cached_property
     def uids(self):
-        return {u: g for g, us in self.groups.items() for u in us}
+        return {u: b for b, us in self.batches.items() for u in us}
 
     def __iter__(self):
         return iter(self.uids)
@@ -324,5 +323,5 @@ class SimsQuery:
         return len(self.uids)
 
     def __repr__(self):
-        args = f"group_globs={self.group_globs}, valid_uuid={self.valid_uuid}"
+        args = f"batch_globs={self.batch_globs}, valid_uuid={self.valid_uuid}"
         return f"{type(self).__name__}({args})"
