@@ -48,8 +48,7 @@ usually carry the same marker.
   hardcoded `uuid_regex` fallback for old rc files (`DEL` marked). Shipping one
   would let that go and would fix the drift between per-project rc files
   (older ones lack later options: `uuid_regex`, `template`, `unsafe_update`).
-- 💡 `sim_to_uid`, `uid_to_sim` (like `group_to_path` and vice versa).
-- 💡 allow specifying a config path instead of a group name (especially in `run_sim`).
+- 💡 `sim_to_uid`, `uid_to_sim` (like `batch_to_path` and vice versa).
 - 💡 `runtime_info(ext_cpu_time=...)` is an ugly hook for `ext_qtea`; find a cleaner
   accounting mechanism.
 - 💡 deprecate the `path=` override in `Simulation.link`: it is the only remaining
@@ -97,7 +96,6 @@ usually carry the same marker.
   would reduce the remedy to a one-liner.
 - 🩹 `Simulation(uid)` with `readonly=True` and no `par` file does not raise:
   `FileNotFoundError` is swallowed and `par` becomes `{}` (`simulations.py`, ~l.208), so a mistyped or missing uid yields an empty sim that fails later and misleadingly, e.g. `KeyError` on `sim["res"]`. Probably should raise, but unverified: analysis may rely on empty sims for masked/missing grid points (`get_sim`, `masked`). Check callers before changing.
-- ✅ `sims_or_group_arg` returns `Simulation`, not uid.
 - ✅ `Simulation == Simulation.uid`, use `is` to distinguish.
 - ✅ `Simulation.link` rejects keys reserved by `[IO-handlers]` and asserts the
   resolved path stays under an rc-declared directory (done with the asset registry;

@@ -13,6 +13,7 @@ from ctypes.util import find_library
 import numpy as np
 
 from simsio import rc
+from simsio.configs import as_batch
 from simsio.simulations import Simulation, default_sim_class
 from simsio.utils import get_module_attr
 
@@ -83,9 +84,9 @@ def run_sim(sim_class=None, **sim_kwargs):
     parser.add_argument("uid", type=str, help="unique identifier of the simulation")
     parser.add_argument("ncores", type=int, help="number of CPU cores to use")
     parser.add_argument(
-        "-g",
-        "--group",
-        help="config group match pattern; without, `uid` runs from its stored par",
+        "-b",
+        "--batch",
+        help="batch glob or config path; without, `uid` runs from its stored par",
     )
     parser.add_argument(
         "--save-extras",
@@ -93,6 +94,7 @@ def run_sim(sim_class=None, **sim_kwargs):
         help="write assets stashed with extra=True (skipped otherwise, never deleted)",
     )
     args = parser.parse_args(args=sys.argv[1:delim])
+    args.batch = as_batch(args.batch)  # None passes through
     set_num_threads(args.ncores)
     if sim_class is None:
         sim_class = default_sim_class()
@@ -100,11 +102,11 @@ def run_sim(sim_class=None, **sim_kwargs):
         sim_class = get_module_attr(sim_class)
     # sim_kwargs.setdefault("readonly", False)  # NOTE should we allow readonly from_config?
     # a uid not found, or claimed by a concurrent run, raises: nonzero exit
-    if args.group is None:  # e.g. par generated on another machine
+    if args.batch is None:  # e.g. par generated on another machine
         sim = sim_class(args.uid, readonly=False)
         logger.info("Running from the stored par, no config")
     else:
-        sim = sim_class.from_config(args.uid, args.group, **sim_kwargs)
+        sim = sim_class.from_config(args.uid, args.batch, **sim_kwargs)
     sim.ini_args = args
     sim.save_extras = args.save_extras
     sim.run_args = sys.argv[delim + 1 :]

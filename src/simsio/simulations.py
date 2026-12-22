@@ -11,7 +11,7 @@
  res    | results  |   O | bin | measurements to be tabulated or plotted
  par    | params   | I/O | txt | options used by routines and classes
  dat    | data     | I/O | bin | any persistent object, all the above included
- cfg    | config   | I   | txt | subset of par provided as user input
+ cfg    | config   | I   | txt | config entry: the part of par given as user input
  meta   | metadata | I/O | txt | simsio's own record: uuid, vcs, cpu_time, assets
 
 A handler whose path template contains ``$key`` (e.g. ``dat``) declares an *asset
@@ -293,11 +293,11 @@ class Simulation(Cache):
         return self.data[META].get("assets", {})
 
     @classmethod
-    def from_config(cls, uid, group=None, template=None):
+    def from_config(cls, uid, batch=None, template=None):
         # a name (n1) is a new simulation, a UUID key reruns that one
         new_uid = uid if valid_uuid(uid) == uid else valid_uuid()
         # claim the entry before writing anything: a concurrent claim raises KeyError
-        cfg_path, cfg = cfg_claim(uid, f"{new_uid}~R", group, template)
+        cfg_path, cfg = cfg_claim(uid, f"{new_uid}~R", batch, template)
         sim = cls(new_uid, cfg, readonly=False)
         sim.cfg_path = cfg_path
         return sim
