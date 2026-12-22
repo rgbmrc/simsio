@@ -1,5 +1,6 @@
 import fcntl
 import logging
+import os
 import re
 from collections import defaultdict, deque
 from contextlib import contextmanager
@@ -22,6 +23,7 @@ from simsio.settings import rc
 
 __all__ = [
     "SimsQuery",
+    "as_batch",
     "batch_to_path",
     "cfg_claim",
     "cfg_gen",
@@ -61,7 +63,7 @@ def cfg_glob(pattern=None, cron=False):
     ----------
     pattern : str, optional
         Batch glob (config path relative to the configs directory, without
-        extension), by default every batch
+        extension), or path of the config(s), see `as_batch`; by default every batch
     cron : bool, optional
         Order chronologically, from the most recently used by this process
 
@@ -71,7 +73,7 @@ def cfg_glob(pattern=None, cron=False):
         Paths of the matching config files
 
     """
-    pattern = (pattern or "**/*") + CFG_EXT
+    pattern = (as_batch(pattern) or "**/*") + CFG_EXT
     paths = get_cfg_dir().glob(pattern)
     if cron:
         paths = set(paths)
@@ -82,12 +84,25 @@ def cfg_glob(pattern=None, cron=False):
     return paths
 
 
-def path_to_batch(p):
-    return str(p.relative_to(get_cfg_dir()).with_suffix(""))
+def path_to_batch(path):
+    """Batch of the config at `path` (relative to the cwd); ValueError if the path is
+    outside the configs directory.
+    """
+    # lexical, not resolve(): the configs directory may be, or contain, symlinks
+    path, root = (Path(os.path.abspath(p)) for p in (path, get_cfg_dir()))
+    return str(path.relative_to(root).with_suffix(""))
 
 
-def batch_to_path(b):
-    return Path(get_cfg_dir(), b).with_suffix(CFG_EXT)
+def as_batch(batch):
+    """The batch identifier (or glob) meant by `batch`: the path of a config if it ends
+    in `.yaml`, see `path_to_batch`, else an identifier already, returned as is.
+    """
+    return path_to_batch(batch) if str(batch).endswith(CFG_EXT) else batch
+
+
+def batch_to_path(batch):
+    # not with_suffix: batch names may contain dots
+    return Path(get_cfg_dir(), as_batch(batch) + CFG_EXT)
 
 
 def _merge(dst, src):
@@ -289,7 +304,7 @@ def cfg_gen(template, params, glob=None):
 
 class SimsQuery:
     def __init__(self, *batch_globs, valid_uuid=True, select=None):
-        self.batch_globs = batch_globs or [None]
+        self.batch_globs = tuple(map(as_batch, batch_globs)) or [None]
         self.valid_uuid = valid_uuid
         self.select = select
 

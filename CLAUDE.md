@@ -23,6 +23,8 @@ author's time. When those conflict, the constraint wins — but record the debt 
 
 Say "batch" for the set of simulations and "config" for the file holding their parameters.
 
+Wherever a batch (glob) is accepted, so is the path of the config: a string ending in `.yaml`, resolved from the cwd and rejected outside the configs directory. Pass such arguments through `configs.as_batch` before using them as identifiers.
+
 ## Maturity tiers
 
 Treat these differently:

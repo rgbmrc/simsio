@@ -7,7 +7,7 @@ import numpy as np
 import xarray as xr
 
 from simsio.analysis.quantities import Function, Measure
-from simsio.configs import SimsQuery
+from simsio.configs import SimsQuery, as_batch
 from simsio.simulations import (
     Simulation,
     default_sim_class,
@@ -59,7 +59,7 @@ def uids_grid(sims, keys) -> xr.DataArray:
     keys = [*map(Measure.get, keys)]
     match sims:
         case str():
-            batch = sims
+            batch = as_batch(sims)
         case SimsQuery():
             batch = sims.batch_globs[0]
         case _:

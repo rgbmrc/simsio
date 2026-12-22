@@ -49,7 +49,6 @@ usually carry the same marker.
   would let that go and would fix the drift between per-project rc files
   (older ones lack later options: `uuid_regex`, `template`, `unsafe_update`).
 - 💡 `sim_to_uid`, `uid_to_sim` (like `batch_to_path` and vice versa).
-- 💡 accept the path of a config wherever a batch identifier or glob is accepted (especially in `run_sim -b`). Lookups funnel through `configs.cfg_glob` (`cfg_load`, `cfg_claim`, `cfg_pop`, `cfg_gen`, `SimsQuery`, hence `get_sims_iter(str)`), but `organize.uids_grid` also names the grid after the string it is given, and `batch_to_path` (`with_suffix`) mangles batch names containing a dot.
 - 🩹 `configs.cfg_gen` keys the returned uids by the stem of the config, not by its batch: same-named configs in different folders overwrite each other there.
 - 💡 `runtime_info(ext_cpu_time=...)` is an ugly hook for `ext_qtea`; find a cleaner
   accounting mechanism.

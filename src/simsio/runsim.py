@@ -85,7 +85,7 @@ def run_sim(sim_class=None, **sim_kwargs):
     parser.add_argument(
         "-b",
         "--batch",
-        help="batch glob; without, `uid` runs from its stored par",
+        help="batch glob or config path; without, `uid` runs from its stored par",
     )
     parser.add_argument(
         "--save-extras",
