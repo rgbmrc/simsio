@@ -99,7 +99,8 @@ Therefore:
   `git -C lib/simsio status` first.
 - Test against the parent project's real data — that is the point of this setup.
   There is no test suite; a scratch script that exercises the changed path on actual
-  simulations is the substitute.
+  simulations is the substitute. When such a check guards against an important
+  failure, describe it in `tests/candidates.md`, the list of tests to write first.
 
 ## Persistent backlog
 

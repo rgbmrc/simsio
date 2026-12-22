@@ -312,8 +312,7 @@ usually carry the same marker.
 
 Not urgent, but this is the list that eventually gates a PyPI release.
 
-- 💡 a smoke test suite — the cheapest useful version is a fixture project with two
-  tiny configs, exercising `cfg_gen` → `run_sim` → `uids_grid` → `Measure`.
+- 💡 a test suite; see `tests/candidates.md` for important candidates.
 - 💡 README is three lines; the two agent skills in consuming projects are currently
   the only real usage documentation and should be folded back into proper docs.
 - 💡 `simsio.analysis` as a namespace package.
