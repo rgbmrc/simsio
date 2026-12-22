@@ -102,8 +102,7 @@ In `run_sim`:
 ## Check
 
 $4$ processes, each calling `from_config` on the same $30$ entries, with a barrier
-before each entry so that all $4$ start it together. Script:
-`llm-chats/data/simsio-config-locking/race.py` (scratch, run from the repo root).
+before each entry so that all $4$ start it together.
 
 | | runs | entries run more than once | runs not listed in the config | what the losers got |
 |---|---|---|---|---|
@@ -112,10 +111,11 @@ before each entry so that all $4$ start it together. Script:
 | after, `unsafe_update = false` | $30$ | $0$ | $0$ | `KeyError` |
 
 Also checked after the fix:
-- `$name` refs resolve through `slurm/cluster.py params` (umps-tests);
+- entries claimed in dependency order get the UUIDs of the entries they refer to by
+  `$name` in their pars;
 - a rerun of a UUID entry with `-g` renames to `~R` and back;
 - a missing name and a UUID without a par both exit with code $1$;
-- readonly loads of all `statics/**` sims are unchanged.
+- readonly loads of all sims of an existing project are unchanged.
 
 Not done: the leftover runs of double launches between 2024-04 and now were not
 searched for. They would be `results/<uuid>` directories listed in no config, with a

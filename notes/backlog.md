@@ -47,7 +47,7 @@ usually carry the same marker.
 - 🚧 the default `.simsiorc` is not deployed, so `configs.SimsQuery` carries a
   hardcoded `uuid_regex` fallback for old rc files (`DEL` marked). Shipping one
   would let that go and would fix the drift between per-project rc files
-  (e.g. `umps-tests` lacks `uuid_regex`, `template`, `unsafe_update`).
+  (older ones lack later options: `uuid_regex`, `template`, `unsafe_update`).
 - 💡 `sim_to_uid`, `uid_to_sim` (like `group_to_path` and vice versa).
 - 💡 allow specifying a config path instead of a group name (especially in `run_sim`).
 - 💡 `runtime_info(ext_cpu_time=...)` is an ugly hook for `ext_qtea`; find a cleaner
