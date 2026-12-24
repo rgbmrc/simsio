@@ -1,7 +1,7 @@
 # simsio — developer notes
 
 Read this before modifying anything under `src/simsio/`. For *using* simsio from a
-project, see the `simsio-run` and `simsio-analyze` skills instead (kept in the
+project, see the `sims:run` and `sims:analyze` skills instead (kept in the
 consuming project's `.claude/skills/`); this file is about changing the library.
 
 ## Context
