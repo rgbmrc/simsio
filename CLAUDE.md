@@ -1,8 +1,9 @@
 # simsio — developer notes
 
 Read this before modifying anything under `src/simsio/`. For *using* simsio from a
-project, see the `sims:run` and `sims:analyze` skills instead (kept in the
-consuming project's `.claude/skills/`); this file is about changing the library.
+project, see the `simsio:run` and `simsio:analyze` skills instead (the Claude Code
+plugin in `plugins/claude/`); this file is about changing the library. Update the
+skills in the same commit as the behavior they describe.
 
 ## Context
 
