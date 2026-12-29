@@ -42,7 +42,7 @@ All the leaks come from one place: a Measure's attrs are copied wholesale, with 
    - This fits one of the "both operands need an exact" cases above, and it is optional.
 4. **`dev_exact`.** Build the stack Function with `exact=None` explicitly, so deviations don't claim an exact. Raise a clear error when `y.exact` is None or missing.
 5. **Docs and bookkeeping.**
-   - Replace the "derived measures inherit" caveat in the simsio-analyze skill with the propagation rules.
+   - Replace the "derived measures inherit" caveat in the `simsio:analyze` skill with the propagation rules.
    - Add a `lib/simsio/notes/backlog.md` entry for what stays deferred: units and scales, `norm`, and `default`, which have the same problem.
    - Commit in the submodule.
 
