@@ -1,6 +1,6 @@
 from configparser import ConfigParser
 from contextlib import contextmanager
-from tempfile import NamedTemporaryFile
+from io import StringIO
 
 __all__ = ["rc", "rc_context"]
 
@@ -19,9 +19,9 @@ def check_rc():
 
 @contextmanager
 def rc_context(filenames, reset: None | bool = None):
-    with NamedTemporaryFile("w+") as f:
-        rc.write(f)
-        f.flush()
+    snapshot = StringIO()
+    rc.write(snapshot)
+    try:
         # in case there are keys that would not get overwritten
         if reset is not False:  # True or None
             rc.clear()
@@ -29,5 +29,8 @@ def rc_context(filenames, reset: None | bool = None):
             rc.read(RC_FILE)
         rc.read(filenames)
         yield
+    finally:
         rc.clear()
-        assert f.name in rc.read(f.name)
+        rc.defaults().clear()  # ConfigParser.clear() keeps DEFAULT entries.
+        snapshot.seek(0)
+        rc.read_file(snapshot)
